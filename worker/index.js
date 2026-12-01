@@ -65,7 +65,10 @@ export default {
     const stub = env.FEED_CACHE.get(id);
     return stub.fetch("https://feed-cache.internal/feed", {
       method: "GET",
-      headers: { "X-Internal-NTA-Key": env.NTA_API_KEY }
+      headers: {
+        "X-Internal-NTA-Key": env.NTA_API_KEY,
+        "Origin": origin
+      }
     });
   }
 };
