@@ -10,7 +10,7 @@ if not API_KEY:
     sys.exit("Missing NTA_API_KEY repository secret.")
 
 TRIP_UPDATES_URL = "https://api.nationaltransport.ie/gtfsr/v2/TripUpdates?format=json"
-STATIC_URL = "https://www.transportforireland.ie/transitData/Data/GTFS_All.zip"
+STATIC_URL = "https://www.transportforireland.ie/transitData/Data/GTFS_Realtime.zip"
 DATA = Path("data")
 STATIC_ZIP = DATA / "gtfs-static.zip"
 OUTPUT = DATA / "arrivals.json"
