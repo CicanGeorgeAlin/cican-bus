@@ -1,36 +1,53 @@
 # CICAN BUS
 
-A mobile-first Progressive Web App foundation for Dublin Bus stops and real-time departures.
+A mobile-first Progressive Web App for Dublin bus stops and real-time public transport information.
 
 Project owner: CICAN GEORGE ALIN  
-Hosting target: GitHub Pages  
-First milestone: connect official transport data and verify real-time arrivals.
+Website: https://cicangeorgealin.github.io/cican-bus/  
+Repository: https://github.com/CicanGeorgeAlin/cican-bus
 
-## Current status
+## Existing website
 
-The first interface foundation includes a responsive dark app-like layout, PWA manifest and icon, basic app-shell caching, and local-device favourites for entered stop numbers.
+The original CICAN BUS interface is preserved: dark mobile-first design, bus-stop search, saved stops, PWA manifest, install prompt, offline app-shell caching and bottom navigation.
 
-Important: this version does not display live arrival data. Stop entry and favourites are interface groundwork only; they are not validated stop lookups.
+The original stop search/favourites are interface groundwork; they are not yet validated stop lookups and do not display live arrivals until the NTA feed and static GTFS join are completed.
 
-## Official data
+## NTA realtime backend — first implementation committed
 
-Start with the National Transport Authority developer portal: https://developer.nationaltransport.ie/
+A secure Cloudflare Worker has now been added under worker/ and configured in wrangler.toml. It is designed to:
 
-The portal requires registration to access APIs. Before connecting the browser to a feed, verify the current API version, authentication method, CORS/browser support, usage terms, and GTFS-Realtime response format. Never commit a private API key to public client-side code.
+- Request the consolidated NTA GTFS-Realtime v2 JSON feed.
+- Authenticate with the x-api-key header.
+- Read NTA_API_KEY only from a Cloudflare Worker secret.
+- Share and serialize feed refreshes using a Durable Object.
+- Cache one response for 60 seconds to respect NTA fair-use limits.
+- Expose /api/health and /api/feed endpoints to the CICAN website.
 
-## GitHub Pages
+The browser does not receive the NTA key. The frontend is not yet displaying realtime arrivals; the authenticated feed response must first be tested and its JSON entity format joined to the current static GTFS stops/routes/trips.
 
-Repository: https://github.com/CicanGeorgeAlin/cican-bus  
-Expected site URL: https://cicangeorgealin.github.io/cican-bus/
+See worker/README.md for deployment and secret setup.
 
-Enable GitHub Pages in Settings > Pages and select the main branch if it is not already configured.
+## Required deployment secrets
 
-## Planned next steps
+In GitHub repository Settings → Secrets and variables → Actions, add:
 
-1. Verify the deployed site and PWA manifest.
-2. Confirm current NTA endpoints and authentication requirements.
-3. Load official stop and route data.
-4. Connect real-time estimates with clear freshness and error states.
-5. Test on Android and desktop.
+- CLOUDFLARE_API_TOKEN — scoped token with Workers Scripts edit permission.
+- CLOUDFLARE_ACCOUNT_ID — Cloudflare account ID.
+
+On the Cloudflare Worker, configure the secret:
+
+- Name: NTA_API_KEY
+- Value: one NTA subscription key (primary OR secondary; either is sufficient).
+
+Never commit keys to this repository or paste them into chat. Do not put an API key in the variable-name field.
+
+## Official NTA resources
+
+- Developer portal: https://developer.nationaltransport.ie/
+- GTFS static data: https://www.transportforireland.ie/transitData/Data/GTFS_All.zip
+- GTFS-Realtime v2 feed: https://api.nationaltransport.ie/gtfsr/v2/gtfsr?format=json
+- Usage policy: https://developer.nationaltransport.ie/usagepolicy
+
+NTA realtime access requires a developer subscription. The NTA fair-use policy limits each token to one realtime request every 60 seconds. Public-facing apps must attribute NTA, link to the source and state that data is provided as-is and may contain errors.
 
 CICAN BUS is an independent project and is not an official Dublin Bus or National Transport Authority app.
