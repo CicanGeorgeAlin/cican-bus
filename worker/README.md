@@ -9,7 +9,7 @@ This Cloudflare Worker is deployed from this repository by GitHub Actions.
 - Authentication header: x-api-key.
 - The NTA key is read only from the Cloudflare Worker secret NTA_API_KEY.
 - A single named Durable Object stores the shared feed and serializes refreshes.
-- A fresh feed is reused for 60 seconds to respect the NTA fair-use limit.
+- A fresh feed is reused for 60 seconds as a conservative starting point. Confirm the production subscription's current quota and throttling headers before changing this cadence.
 - Browser access is restricted to the CICAN GitHub Pages origin (plus localhost development origins).
 
 ## Endpoints
