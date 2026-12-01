@@ -48,6 +48,6 @@ Never commit keys to this repository or paste them into chat. Do not put an API 
 - GTFS-Realtime v2 feed: https://api.nationaltransport.ie/gtfsr/v2/gtfsr?format=json
 - Usage policy: https://developer.nationaltransport.ie/usagepolicy
 
-NTA realtime access requires a developer subscription. The NTA fair-use policy limits each token to one realtime request every 60 seconds. Public-facing apps must attribute NTA, link to the source and state that data is provided as-is and may contain errors.
+NTA realtime access requires a developer subscription. The Worker currently uses a shared 60-second cache as a conservative polling interval. We will verify the exact production subscription quota and any response throttling headers before setting the final refresh cadence. Public-facing apps must attribute NTA, link to the source and state that data is provided as-is and may contain errors.
 
 CICAN BUS is an independent project and is not an official Dublin Bus or National Transport Authority app.
