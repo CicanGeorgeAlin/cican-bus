@@ -1,51 +1,22 @@
 # CICAN BUS
 
-A mobile-first Progressive Web App for Dublin bus stops and public transport information.
+Mobile-first Dublin bus arrival companion. Website hosting and automation use GitHub Pages and GitHub Actions only. No Cloudflare or paid backend.
 
-Project owner: CICAN GEORGE ALIN  
-Website: https://cicangeorgealin.github.io/cican-bus/  
-Repository: https://github.com/CicanGeorgeAlin/cican-bus
+## Data architecture
+- Official NTA GTFS-Realtime v2 TripUpdates endpoint: https://api.nationaltransport.ie/gtfsr/v2/TripUpdates?format=json
+- Official NTA static GTFS archive: https://www.transportforireland.ie/transitData/Data/GTFS_All.zip
+- GitHub Actions fetches and matches realtime trip updates against static GTFS stops, trips and routes.
+- The generated `data/arrivals.json` is published with GitHub Pages. The frontend searches this index by the printed stop number.
+- Scheduled refresh is every five minutes. This is a snapshot, not second-by-second live data. GitHub scheduled runs may be delayed.
 
-## Hosting and architecture
+## Required secret
+Repository Settings → Secrets and variables → Actions:
+- `NTA_API_KEY`: one NTA-issued subscription token.
 
-**GitHub only. No Cloudflare, no external server and no separate hosting provider.**
+The fetcher sends the token in the Azure API Management `Ocp-Apim-Subscription-Key` header and also supplies the legacy `x-api-key` header for compatibility. The key is never written to the public data file or browser code.
 
-The website remains hosted on GitHub Pages. GitHub Actions can periodically fetch the official NTA GTFS-Realtime v2 JSON feed and publish a static JSON snapshot at `data/gtfs-realtime.json`. The workflow runs every five minutes (subject to GitHub Actions scheduling delays) and can also be started manually.
+## NTA usage limits
+NTA's published fair usage policy states each issued token is restricted to one GTFS-Realtime API request every 60 seconds. The five-minute workflow cadence stays below that request frequency. Do not manually spam the workflow.
 
-Because GitHub Pages is static hosting, this approach is not a live per-request API. Feed freshness depends on scheduled workflow execution and NTA availability. The interface must show the feed timestamp and must not present stale data as live.
-
-## Existing website
-
-The original interface is preserved: dark mobile-first design, bus-stop search, saved stops, PWA manifest, install prompt, offline app-shell caching and bottom navigation.
-
-The current stop search/favourites are interface groundwork, not yet validated stop lookups. The frontend has not yet been connected to parse the published realtime feed or match it to official stop, route and trip data. Do not claim that arrival predictions are working until that integration and testing are complete.
-
-## One required GitHub secret
-
-In this repository, open Settings → Secrets and variables → Actions and add one repository secret:
-
-- Name: `NTA_API_KEY`
-- Value: one of your NTA subscription keys (primary OR secondary).
-
-The key is used only by the GitHub Actions runner. It is not included in website JavaScript or the published JSON file. Never commit the key into the repository.
-
-No Cloudflare account, token, Worker, Wrangler configuration, or Cloudflare secrets are required.
-
-## Feed refresh workflow
-
-Workflow: `.github/workflows/refresh-nta-feed.yml`  
-Fetcher: `scripts/fetch_nta_feed.py`  
-Published snapshot: `data/gtfs-realtime.json`
-
-The workflow runs every five minutes and supports manual execution from the GitHub Actions tab. It validates that the NTA response is JSON before publishing it. GitHub Pages then serves the resulting static file.
-
-GitHub Actions scheduled runs are best-effort and may be delayed. This design is suitable for a low-cost prototype, but it cannot guarantee second-by-second arrival updates.
-
-## Official NTA resources
-
-- Developer portal: https://developer.nationaltransport.ie/
-- GTFS static data: https://www.transportforireland.ie/transitData/Data/GTFS_All.zip
-- GTFS-Realtime v2 feed: https://api.nationaltransport.ie/gtfsr/v2/gtfsr?format=json
-- Usage policy: https://developer.nationaltransport.ie/usagepolicy
-
-CICAN BUS is an independent project and is not an official Dublin Bus or National Transport Authority app.
+## Important
+The app displays only realtime stop updates present in the official feed. No result can mean the stop has no active realtime prediction in the feed, or that the static GTFS identifiers need checking. The app does not invent scheduled times or arrival estimates.
