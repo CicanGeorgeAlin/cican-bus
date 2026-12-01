@@ -97,7 +97,14 @@ def main():
                 "delaySeconds": pick(su, "arrival", "departure") and pick(pick(su, "arrival") or {}, "delay") or None,
                 "source": "NTA GTFS-Realtime",
             }
-            by_stop.setdefault(stop_id, []).append(item)
+            # NTA stop signs use GTFS stop_code; realtime entities join on stop_id.
+            # Publish both identifiers so passengers can search the printed stop number.
+            aliases = {stop_id}
+            stop_code = str(stop.get("stop_code", "")).strip()
+            if stop_code:
+                aliases.add(stop_code)
+            for alias in aliases:
+                by_stop.setdefault(alias, []).append(item)
 
     for values in by_stop.values():
         values.sort(key=lambda x: x["arrivalEpoch"])
