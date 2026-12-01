@@ -4,7 +4,7 @@ Mobile-first Dublin bus arrival companion. Website hosting and automation use Gi
 
 ## Data architecture
 - Official NTA GTFS-Realtime v2 TripUpdates endpoint: https://api.nationaltransport.ie/gtfsr/v2/TripUpdates?format=json
-- Official NTA static GTFS archive: https://www.transportforireland.ie/transitData/Data/GTFS_All.zip
+- Official NTA static GTFS archive: https://www.transportforireland.ie/transitData/Data/GTFS_Realtime.zip
 - GitHub Actions fetches and matches realtime trip updates against static GTFS stops, trips and routes.
 - The generated `data/arrivals.json` is published with GitHub Pages. The frontend searches this index by the printed stop number.
 - Scheduled refresh is every five minutes. This is a snapshot, not second-by-second live data. GitHub scheduled runs may be delayed.
