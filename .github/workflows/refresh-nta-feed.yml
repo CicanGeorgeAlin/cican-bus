@@ -23,7 +23,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: data/gtfs-static.zip
-          key: cican-nta-static-gtfs-v1
+          key: cican-nta-static-gtfs-realtime-v2
 
       - name: Fetch and match NTA realtime updates to stops
         env:
