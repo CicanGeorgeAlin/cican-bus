@@ -19,19 +19,25 @@ jobs:
       - name: Check out website
         uses: actions/checkout@v4
 
-      - name: Fetch and validate official NTA feed
+      - name: Restore cached official static GTFS
+        uses: actions/cache@v4
+        with:
+          path: data/gtfs-static.zip
+          key: cican-nta-static-gtfs-v1
+
+      - name: Fetch and match NTA realtime updates to stops
         env:
           NTA_API_KEY: ${{ secrets.NTA_API_KEY }}
         run: python3 scripts/fetch_nta_feed.py
 
-      - name: Publish updated feed to GitHub Pages
+      - name: Publish stop-indexed arrivals to GitHub Pages
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/gtfs-realtime.json
+          git add data/arrivals.json
           if git diff --cached --quiet; then
-            echo "Feed has not changed; nothing to publish."
+            echo "Arrival snapshot unchanged."
           else
-            git commit -m "Refresh official NTA realtime feed"
+            git commit -m "Refresh NTA bus arrivals"
             git push
           fi
