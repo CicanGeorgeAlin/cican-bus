@@ -24,12 +24,21 @@ function showResults(stop,known,values){
  results.replaceChildren();results.hidden=false;
  const heading=document.createElement('div');heading.className='results-heading';
  const title=document.createElement('strong');title.textContent='STOP '+stop+' · '+known.name;
- const stamp=document.createElement('small');stamp.textContent='NTA feed updated '+fmtTime(Date.parse(arrivalsData.fetchedAt)/1000);
+ const fetched=Date.parse(arrivalsData.fetchedAt);
+ const age=Math.max(0,Math.floor((Date.now()-fetched)/60000));
+ const stamp=document.createElement('small');stamp.textContent='NTA feed updated '+fmtTime(fetched/1000)+' · '+(age===0?'just now':age+' min ago');
  heading.append(title,stamp);results.append(heading);
  if(values.length){const note=document.createElement('p');note.className='arrival-label';note.textContent='EXPECTED ARRIVAL · IRISH LOCAL TIME';results.append(note,makeArrivalCard(values))}
- else{const none=document.createElement('p');none.className='no-arrivals';none.textContent='This stop is valid, but the latest NTA feed has no upcoming live arrival predictions. Try again after the next update.';results.append(none)}
+ else{
+  const all=arrivalsData?.arrivalsByStop?.[stop]||[];
+  const past=all.filter(v=>Number(v.arrivalEpoch)<=Date.now()/1000).sort((a,b)=>b.arrivalEpoch-a.arrivalEpoch)[0];
+  const none=document.createElement('p');none.className='no-arrivals';
+  if(past) none.textContent='The last recorded bus was due at '+fmtTime(past.arrivalEpoch)+', and that prediction has passed. '+(age>=5?'The NTA snapshot is '+age+' minutes old. Waiting for the next feed refresh.':'There are no later live predictions for this stop yet.');
+  else none.textContent='This is a valid stop, but the current NTA snapshot contains no live arrival prediction. The next bus may not yet be included in the feed.';
+  results.append(none);
+ }
 }
-function getValues(stop){return (arrivalsData?.arrivalsByStop?.[stop]||[]).filter(v=>Number(v.arrivalEpoch)>Date.now()/1000-60).sort((a,b)=>a.arrivalEpoch-b.arrivalEpoch)}
+function getValues(stop){return (arrivalsData?.arrivalsByStop?.[stop]||[]).filter(v=>Number(v.arrivalEpoch)>Date.now()/1000).sort((a,b)=>a.arrivalEpoch-b.arrivalEpoch)}
 function render(){
  const saved=read();count.textContent=saved.length+' SAVED';
  if(!saved.length){list.className='empty-state';list.innerHTML='<span class="empty-icon" aria-hidden="true">＋</span><p>Your favourite stops will appear here.</p><small>Save a stop for quicker access next time.</small>';return}
