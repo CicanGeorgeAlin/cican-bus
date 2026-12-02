@@ -1,7 +1,7 @@
 (() => {
 const input=document.getElementById('stopInput'),button=document.getElementById('searchButton'),message=document.getElementById('searchMessage'),results=document.getElementById('searchResults'),list=document.getElementById('favourites'),count=document.getElementById('favouriteCount'),install=document.getElementById('installButton'),KEY='cican-bus-favourite-stops-v1';
 let installPrompt=null, arrivalsData=null, selectedStop=null, selectedRoute=null, searchMode='stop';
-let vehicleMap=null, vehicleLayer=null, stopLayer=null, liveVehicleFeed=null, liveTripFeed=null, renderedStopIndex=null, liveArrivalOverlay=new Map();
+let vehicleMap=null, vehicleLayer=null, stopLayer=null, liveVehicleFeed=null, liveTripFeed=null, renderedStopIndex=null, liveArrivalOverlay=new Map(), vehicleMarkers=new Map();
 function initVehicleMap(){if(vehicleMap||!window.L)return;const node=document.getElementById('busMap');if(!node)return;vehicleMap=L.map(node,{zoomControl:true}).setView([53.3498,-6.2603],12);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(vehicleMap);vehicleLayer=L.layerGroup().addTo(vehicleMap);stopLayer=L.layerGroup().addTo(vehicleMap);vehicleMap.options.renderer=L.canvas();setTimeout(()=>vehicleMap.invalidateSize(),250)}
 function renderStopMarkers(){
  if(!vehicleMap||!stopLayer||!arrivalsData?.stopsByCode)return;
@@ -18,7 +18,25 @@ function renderStopMarkers(){
  const caption=document.getElementById('vehicleMapCaption');if(caption)caption.textContent=count.toLocaleString('en-IE')+' official Dublin Bus stops are marked in yellow. Bus positions appear as moving vehicle markers when the NTA GPS feed reports a recent location.';
 }
 function vehicleEntries(payload){const entities=payload?.data?.entity||[];const now=Math.floor(Date.now()/1000);return entities.map(e=>e.vehicle||e.vehicle_position||e.vehiclePosition).filter(v=>v&&v.position&&Number.isFinite(Number(v.position.latitude))&&Number.isFinite(Number(v.position.longitude))).map(v=>({id:v.vehicle?.id||v.vehicle?.label||v.vehicle?.license_plate||'Vehicle',route:v.trip?.route_id||'Route unavailable',lat:Number(v.position.latitude),lon:Number(v.position.longitude),bearing:Number(v.position.bearing),speed:Number(v.position.speed),timestamp:Number(v.timestamp)||0})).filter(v=>v.lat>=-90&&v.lat<=90&&v.lon>=-180&&v.lon<=180&&v.timestamp>0&&now-v.timestamp<=300&&now-v.timestamp>=-60);}
-function renderVehicleMap(payload){initVehicleMap();if(!vehicleMap||!vehicleLayer)return;renderStopMarkers();vehicleLayer.clearLayers();const vehicles=vehicleEntries(payload);vehicles.forEach(v=>{const marker=L.marker([v.lat,v.lon],{icon:L.divIcon({className:'',html:'<div class="vehicle-marker"></div>',iconSize:[18,18],iconAnchor:[9,9]})});const details='<strong>Vehicle '+String(v.id).replace(/[&<>"']/g,'')+'</strong><br>Route: '+String(v.route).replace(/[&<>"']/g,'')+(Number.isFinite(v.bearing)?'<br>Heading: '+Math.round(v.bearing)+'°':'');marker.bindPopup(details);vehicleLayer.addLayer(marker)});const status=document.getElementById('vehicleFeedStatus'),caption=document.getElementById('vehicleMapCaption');if(status)status.textContent=vehicles.length+' LIVE GPS POSITIONS';if(caption)caption.textContent=vehicles.length?('Yellow dots: official Dublin Bus stops. Bus markers: '+vehicles.length+' NTA GPS positions reported within five minutes. The vehicle feed is NTA-wide; Dublin Bus operator identity is not verified for every vehicle. Feed snapshot: '+new Date(payload.fetchedAt).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'.'):'Yellow dots show official Dublin Bus stops. No vehicle GPS positions newer than five minutes are currently available; no bus locations are guessed.';}
+function renderVehicleMap(payload){
+ initVehicleMap();if(!vehicleMap||!vehicleLayer)return;renderStopMarkers();
+ const vehicles=vehicleEntries(payload),seen=new Set();
+ vehicles.forEach(v=>{
+  const id=String(v.id||'').trim();if(!id)return;seen.add(id);
+  const bearing=Number.isFinite(v.bearing)?v.bearing:0;
+  const icon=L.divIcon({className:'vehicle-icon-shell',html:'<span class="vehicle-marker" style="transform:rotate('+bearing+'deg)" aria-hidden="true">▲</span>',iconSize:[28,28],iconAnchor:[14,14]});
+  let marker=vehicleMarkers.get(id);
+  if(marker){marker.setLatLng([v.lat,v.lon]);marker.setIcon(icon);}
+  else{marker=L.marker([v.lat,v.lon],{icon});vehicleMarkers.set(id,marker);vehicleLayer.addLayer(marker);}
+  const safe=(value)=>String(value??'').replace(/[&<>"']/g,'');
+  const reported=new Date(v.timestamp*1000).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  marker.bindPopup('<strong>BUS '+safe(v.id)+'</strong><br>Route: '+safe(v.route)+(Number.isFinite(v.bearing)?'<br>Reported heading: '+Math.round(v.bearing)+'°':'')+'<br>GPS reported: '+reported);
+ });
+ vehicleMarkers.forEach((marker,id)=>{if(!seen.has(id)){vehicleLayer.removeLayer(marker);vehicleMarkers.delete(id);}});
+ const status=document.getElementById('vehicleFeedStatus'),caption=document.getElementById('vehicleMapCaption');
+ if(status)status.textContent=vehicles.length+' LIVE GPS POSITIONS';
+ if(caption)caption.textContent=vehicles.length?('Yellow dots: official Dublin Bus stops. Triangles: '+vehicles.length+' recent NTA GPS positions; direction follows the reported vehicle heading. Positions update from successive NTA reports, without guessed movement. The vehicle feed is NTA-wide; Dublin Bus operator identity is not verified for every vehicle. Feed snapshot: '+new Date(payload.fetchedAt).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'.'):'Yellow dots show official Dublin Bus stops. No vehicle GPS positions newer than five minutes are currently available; no bus locations are guessed.';
+}
 function rebuildLiveArrivalOverlay(){
  liveArrivalOverlay=new Map();const fetched=Date.parse(liveTripFeed?.fetchedAt||'');
  if(!Number.isFinite(fetched)||Date.now()-fetched>150000||Date.now()<fetched-60000)return;
