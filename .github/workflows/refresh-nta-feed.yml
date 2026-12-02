@@ -74,6 +74,20 @@ jobs:
               f"stops={arrivals.get('stopCount', 0)}"
           )
 
+          timetable_path = Path("data/timetables.json")
+          if not timetable_path.exists():
+              raise SystemExit("Missing full-day official Dublin Bus timetable")
+          timetable = json.loads(timetable_path.read_text())
+          if timetable.get("operatorScope") != "Bus Átha Cliath – Dublin Bus only":
+              raise SystemExit("Unexpected timetable operator scope; refusing to publish")
+          if not isinstance(timetable.get("timetablesByStop"), dict) or timetable.get("departureCount", 0) <= 0:
+              raise SystemExit("Full-day timetable is empty or invalid; refusing to publish")
+          print(
+              f"Validated full-day timetable: serviceDate={timetable.get('serviceDate')}, "
+              f"departures={timetable.get('departureCount')}, "
+              f"stops={timetable.get('stopCount')}"
+          )
+
           vehicles_path = Path("data/vehicles.json")
           if vehicles_path.exists():
               vehicles = json.loads(vehicles_path.read_text())
@@ -97,6 +111,7 @@ jobs:
           # Preserve the snapshot produced by this run, then rebase the publish
           # operation onto the latest main without merging stale JSON files.
           cp data/arrivals.json "$RUNNER_TEMP/arrivals.json"
+          cp data/timetables.json "$RUNNER_TEMP/timetables.json"
           if [ -f data/vehicles.json ]; then
             cp data/vehicles.json "$RUNNER_TEMP/vehicles.json"
           else
@@ -105,8 +120,9 @@ jobs:
           git fetch origin main
           git reset --hard origin/main
           cp "$RUNNER_TEMP/arrivals.json" data/arrivals.json
+          cp "$RUNNER_TEMP/timetables.json" data/timetables.json
           cp "$RUNNER_TEMP/vehicles.json" data/vehicles.json
-          git add data/arrivals.json data/vehicles.json
+          git add data/arrivals.json data/vehicles.json data/timetables.json
           if git diff --cached --quiet; then
             echo "Realtime snapshot unchanged."
           else
