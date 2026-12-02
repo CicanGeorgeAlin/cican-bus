@@ -102,7 +102,32 @@ def main():
         raise RuntimeError("NTA TripUpdates returned zero entities; preserving the previous published snapshot.")
     realtime_trip_ids = [str((((e.get("trip_update") or e.get("tripUpdate") or {}).get("trip") or {}).get("trip_id") or "")) for e in entities]
     print("REALTIME_TRIP_ID_SAMPLES " + json.dumps(realtime_trip_ids[:20]))
-    print("REALTIME_TRIP_ID_MATCHES " + str(sum(1 for trip_id in realtime_trip_ids if trip_id in trips)))
+    exact_matches = [trip_id for trip_id in realtime_trip_ids if trip_id in trips]
+    print("REALTIME_TRIP_ID_MATCHES " + str(len(exact_matches)))
+    matched_by_agency = {}
+    for matched_id in exact_matches:
+        matched_trip = trips[matched_id]
+        matched_route = routes.get(str(matched_trip.get("route_id", "")), {})
+        matched_agency_id = str(matched_route.get("agency_id") or "")
+        matched_agency_name = agencies.get(matched_agency_id, {}).get("agency_name", "Unknown")
+        matched_by_agency[matched_agency_name] = matched_by_agency.get(matched_agency_name, 0) + 1
+    print("REALTIME_MATCHES_BY_AGENCY " + json.dumps(matched_by_agency, ensure_ascii=False))
+    db_matches = [trip_id for trip_id in exact_matches if trip_id in dublin_bus_trip_ids]
+    print("REALTIME_DUBLIN_BUS_MATCHES " + str(len(db_matches)))
+    for entity in entities:
+        update = entity.get("trip_update") or entity.get("tripUpdate") or {}
+        trip = update.get("trip") or {}
+        trip_id = str(trip.get("trip_id") or trip.get("tripId") or "")
+        if trip_id in db_matches:
+            stop_updates = update.get("stop_time_update") or update.get("stopTimeUpdate") or []
+            print("DUBLIN_BUS_SAMPLE " + json.dumps({
+                "trip_id": trip_id,
+                "route_id": trip.get("route_id") or trip.get("routeId"),
+                "start_date": trip.get("start_date") or trip.get("startDate"),
+                "stop_update_count": len(stop_updates),
+                "first_stop_update": stop_updates[0] if stop_updates else None,
+            }, ensure_ascii=False))
+            break
 
     now = int(time.time())
     by_stop = {}
