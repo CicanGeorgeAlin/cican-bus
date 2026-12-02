@@ -36,9 +36,9 @@ function renderVehicleMap(payload){
  initVehicleMap();if(!vehicleMap||!vehicleLayer)return;renderStopMarkers();
  const bounds=vehicleMap.getBounds(),vehicles=vehicleEntries(payload),seen=new Set();let shown=0;
  vehicles.forEach(v=>{
-  const id=String(v.id||'').trim();if(!id)return;seen.add(id);
-  if(!bounds.contains([v.lat,v.lon]))return;
-  if(shown>=250)return;shown++;
+  const id=String(v.id||'').trim();if(!id)return;
+  if(!bounds.contains([v.lat,v.lon])||shown>=250)return;
+  seen.add(id);shown++;
   const bearing=Number.isFinite(v.bearing)?v.bearing:0;
   let marker=vehicleMarkers.get(id);
   if(marker){
