@@ -280,8 +280,18 @@ def main():
     for values in by_stop.values():
         values.sort(key=lambda x: x["arrivalEpoch"])
 
-    # A valid feed may have no future predictions overnight. Publish the fresh
-    # empty index and verified stop directory rather than leaving stale arrivals.
+    # Fail safely when the live feed has no exact Dublin Bus trip matches.
+    # This prevents a mismatched timetable from replacing the last known snapshot
+    # with an apparently valid but empty arrival board.
+    if matched_trip_count == 0:
+        raise RuntimeError(
+            "No exact Dublin Bus trip IDs matched the current static timetable; "
+            "preserving the previous published arrival snapshot. "
+            "Investigate timetable/feed version alignment before changing matching rules."
+        )
+
+    # A matched feed may legitimately have no future predictions overnight.
+    # Publish that fresh empty index only when operator/trip matching succeeded.
     document = {
         "source": "National Transport Authority",
         "feedEntityCount": len(entities),
