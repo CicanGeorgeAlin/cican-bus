@@ -17,12 +17,27 @@ STATIC_ZIP = DATA / "gtfs-static.zip"
 OUTPUT = DATA / "arrivals.json"
 LOCAL_TZ = ZoneInfo("Europe/Dublin")
 
-def download(url, headers=None, timeout=60):
+def download(url, headers=None, timeout=60, retries=4):
+    """Fetch official feeds with bounded backoff for temporary NTA rate limits."""
     req = Request(url, headers=headers or {"User-Agent": "CICAN-BUS/1.0"})
-    with urlopen(req, timeout=timeout) as response:
-        if response.status != 200:
-            raise RuntimeError(f"HTTP {response.status} from {url}")
-        return response.read()
+    for attempt in range(retries + 1):
+        try:
+            with urlopen(req, timeout=timeout) as response:
+                if response.status != 200:
+                    raise RuntimeError(f"HTTP {response.status} from {url}")
+                return response.read()
+        except Exception as exc:
+            status = getattr(exc, "code", None)
+            if status != 429 or attempt >= retries:
+                raise
+            retry_after = getattr(exc, "headers", {}).get("Retry-After")
+            try:
+                wait = min(90, max(10, int(retry_after)))
+            except (TypeError, ValueError):
+                wait = min(90, 15 * (attempt + 1))
+            print(f"NTA rate limit (HTTP 429); retry {attempt + 1}/{retries} in {wait}s.", flush=True)
+            time.sleep(wait)
+    raise RuntimeError(f"Unable to download {url} after retries")
 
 def csv_rows(zf, filename):
     name = next((n for n in zf.namelist() if n.rstrip("/").split("/")[-1] == filename), None)
