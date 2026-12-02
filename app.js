@@ -146,7 +146,7 @@ async function loadTimetable(stopCode){
  timetableData.timetablesByStop=chunk.timetablesByStop;
  return true;
 }
-async function loadFeed(){try{const response=await fetch('./data/arrivals.json?ts='+Date.now(),{cache:'no-store'});if(!response.ok)throw new Error('HTTP '+response.status);const data=await response.json();if(!data?.arrivalsByStop||!data?.stopsByCode||!data?.fetchedAt)throw new Error('Arrival index incomplete');arrivalsData=data;updateBoardFeedStatus();if(liveVehicleFeed)renderVehicleMap(liveVehicleFeed);return true}catch(error){arrivalsData=null;updateBoardFeedStatus();console.warn('CICAN BUS feed',error);return false}}
+async function loadFeed(){try{const response=await fetch('./data/arrivals.json?ts='+Date.now(),{cache:'no-store'});if(!response.ok)throw new Error('HTTP '+response.status);const data=await response.json();if(!data?.arrivalsByStop||!data?.stopsByCode||!data?.fetchedAt)throw new Error('Arrival index incomplete');arrivalsData=data;if(liveTripFeed)rebuildLiveArrivalOverlay();updateBoardFeedStatus();if(liveVehicleFeed)renderVehicleMap(liveVehicleFeed);return true}catch(error){arrivalsData=null;updateBoardFeedStatus();console.warn('CICAN BUS feed',error);return false}}
 function stopInfo(code){return arrivalsData?.stopsByCode?.[code]||null}
 function makeArrivalCard(values){
  const wrap=document.createElement('div');wrap.className='arrival-list';
