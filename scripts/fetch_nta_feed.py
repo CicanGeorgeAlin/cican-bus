@@ -428,6 +428,7 @@ def main():
                 "stopId": stop_id,
                 "stopName": stop.get("stop_name", ""),
                 "route": str(route_name),
+                "routeId": str(route_id),
                 "destination": str(headsign),
                 "operator": str(operator_name),
                 "routeType": str(route_type),
@@ -471,6 +472,7 @@ def main():
         "matchedTripCount": matched_trip_count,
         "unmatchedTripCount": unmatched_trip_count,
         "operatorScope": "Bus Átha Cliath – Dublin Bus only",
+        "dublinBusRouteIds": sorted(dublin_bus_route_ids),
         "operators": sorted({item["operator"] for values in by_stop.values() for item in values if item.get("operator")}),
         "arrivalsByStop": by_stop,
     }
