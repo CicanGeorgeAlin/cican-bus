@@ -16,10 +16,11 @@ function makeArrivalCard(values){
   const main=document.createElement('div');main.className='arrival-main';
   const route=document.createElement('strong');route.className='arrival-route';route.textContent=bus.route?'Route '+bus.route:'Bus';
   const dest=document.createElement('span');dest.className='arrival-destination';dest.textContent=bus.destination||'Destination unavailable';
+  const operator=document.createElement('small');operator.className='arrival-operator';operator.textContent=bus.operator||'Operator information unavailable';
   const clock=document.createElement('strong');clock.className='arrival-time';clock.textContent=fmtTime(bus.arrivalEpoch);
   clock.setAttribute('aria-label','Expected arrival at '+fmtTime(bus.arrivalEpoch));
   const status=document.createElement('small');status.className='arrival-status';status.textContent=countdown(bus.arrivalEpoch);
-  main.append(route,dest);card.append(main,clock,status);wrap.append(card);
+  main.append(route,dest,operator);card.append(main,clock,status);wrap.append(card);
  });return wrap
 }
 function showResults(stop,known,values){
