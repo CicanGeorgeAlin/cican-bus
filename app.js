@@ -94,7 +94,7 @@ function showResults(stop,known,values){
  const title=document.createElement('strong');title.textContent='STOP '+stop+' · '+known.name;
  const fetched=Date.parse(arrivalsData.fetchedAt);
  const age=Math.max(0,Math.floor((Date.now()-fetched)/60000));
- const stamp=document.createElement('small');stamp.textContent=(timetableData?.serviceDate?'FULL DAY TIMETABLE · '+timetableData.departureCount.toLocaleString('en-IE')+' DEPARTURES · ':'')+'NTA UPDATE '+fmtTime(fetched/1000)+' · '+(age===0?'JUST NOW':age+' MIN AGO')+(liveArrivalOverlay.size?' · '+liveArrivalOverlay.size+' LIVE PREDICTION UPDATES':'');
+ const stamp=document.createElement('small');stamp.textContent=(timetableData?.serviceDate?'FULL DAY TIMETABLE · '+values.length.toLocaleString('en-IE')+' DEPARTURES TODAY · ':'')+'NTA UPDATE '+fmtTime(fetched/1000)+' · '+(age===0?'JUST NOW':age+' MIN AGO')+(liveArrivalOverlay.size?' · '+liveArrivalOverlay.size+' LIVE PREDICTION UPDATES':'');
  heading.append(title,stamp);results.append(heading);
  if(values.length){const note=document.createElement('p');note.className='arrival-label';note.textContent=timetableData?.serviceDate?'TODAY’S FULL OFFICIAL TIMETABLE · LIVE PREDICTIONS WHERE AVAILABLE':'EXPECTED ARRIVAL · IRISH LOCAL TIME';results.append(note,makeArrivalCard(values))}
  else{
