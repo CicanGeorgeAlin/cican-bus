@@ -84,6 +84,28 @@ def main():
         operator_rows = list(csv.DictReader(io.StringIO(operator_csv.decode("utf-8-sig"))))
         db_operator_rows = [row for row in operator_rows if "dublin bus" in json.dumps(row, ensure_ascii=False).casefold() or "bus átha cliath" in json.dumps(row, ensure_ascii=False).casefold()]
         print("NTA_DUBLIN_BUS_OPERATOR_FEEDS " + json.dumps(db_operator_rows[:30], ensure_ascii=False))
+        # Verify the operator-specific official archive against the live feed.
+        operator_url = "https://www.transportforireland.ie/transitData/Data/GTFS_Dublin_Bus.zip"
+        operator_zip_bytes = download(operator_url, timeout=90)
+        with zipfile.ZipFile(io.BytesIO(operator_zip_bytes)) as operator_zip:
+            operator_trips = csv_rows(operator_zip, "trips.txt")
+            operator_routes = csv_rows(operator_zip, "routes.txt")
+            operator_agencies = csv_rows(operator_zip, "agency.txt")
+        operator_trip_ids = {row.get("trip_id", "") for row in operator_trips if row.get("trip_id")}
+        operator_route_map = {row.get("route_id", ""): row for row in operator_routes}
+        operator_agency_map = {row.get("agency_id", ""): row for row in operator_agencies}
+        operator_trip_ids = {
+            row.get("trip_id", "") for row in operator_trips
+            if is_dublin_bus(operator_agency_map.get(
+                str(operator_route_map.get(str(row.get("route_id", "")), {}).get("agency_id") or ""), {}
+            ).get("agency_name", ""))
+        }
+        print("DUBLIN_BUS_ARCHIVE_DIAGNOSTICS " + json.dumps({
+            "trip_count": len(operator_trip_ids),
+            "agency_rows": operator_agencies,
+            "exact_live_trip_matches": sum(1 for trip_id in realtime_trip_ids if trip_id in operator_trip_ids),
+            "sample_trip_ids": list(sorted(operator_trip_ids))[:10],
+        }, ensure_ascii=False))
     except Exception as exc:
         print("NTA_OPERATOR_REFERENCE_ERROR " + str(exc))
     if not dublin_bus_trip_ids or not dublin_bus_stop_ids:
