@@ -44,10 +44,12 @@ def main():
         stop_rows = csv_rows(zf, "stops.txt")
         trip_rows = csv_rows(zf, "trips.txt")
         route_rows = csv_rows(zf, "routes.txt")
+        agency_rows = csv_rows(zf, "agency.txt")
         time_rows = csv_rows(zf, "stop_times.txt")
     stops = {r.get("stop_id", ""): r for r in stop_rows if r.get("stop_id")}
     trips = {r.get("trip_id", ""): r for r in trip_rows if r.get("trip_id")}
     routes = {r.get("route_id", ""): r for r in route_rows if r.get("route_id")}
+    agencies = {r.get("agency_id", ""): r for r in agency_rows if r.get("agency_id")}
     if not stops or not trips or not time_rows:
         raise RuntimeError("Static GTFS must contain stops.txt, trips.txt, routes.txt and stop_times.txt.")
 
@@ -100,6 +102,9 @@ def main():
         route_id = str(trip.get("route_id") or trip.get("routeId") or trip_info.get("route_id") or "")
         route = routes.get(route_id, {})
         route_name = route.get("route_short_name") or route.get("route_long_name") or route_id
+        agency_id = str(route.get("agency_id") or "")
+        operator_name = agencies.get(agency_id, {}).get("agency_name") or "Transport operator unavailable"
+        route_type = route.get("route_type", "")
         headsign = trip_info.get("trip_headsign") or ""
         start_date = str(trip.get("start_date") or "")
         stop_updates = update.get("stop_time_update") or update.get("stopTimeUpdate") or []
@@ -149,6 +154,8 @@ def main():
                 "stopName": stop.get("stop_name", ""),
                 "route": str(route_name),
                 "destination": str(headsign),
+                "operator": str(operator_name),
+                "routeType": str(route_type),
                 "tripId": trip_id,
                 "arrivalEpoch": epoch,
                 "arrivalTime": datetime.fromtimestamp(epoch, timezone.utc).isoformat(),
@@ -181,6 +188,7 @@ def main():
         "stopsByCode": stops_by_code,
         "matchedTripCount": matched_trip_count,
         "unmatchedTripCount": unmatched_trip_count,
+        "operators": sorted({item["operator"] for values in by_stop.values() for item in values if item.get("operator")}),
         "arrivalsByStop": by_stop,
     }
     tmp = OUTPUT.with_suffix(".json.tmp")
