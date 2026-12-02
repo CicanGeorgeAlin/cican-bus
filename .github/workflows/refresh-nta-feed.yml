@@ -10,11 +10,12 @@ permissions:
 
 concurrency:
   group: cican-bus-feed-refresh
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Check out website
         uses: actions/checkout@v4
