@@ -283,6 +283,60 @@ def main():
             return start <= day <= end and row.get(weekday) == "1"
         except ValueError:
             return False
+    # Build the complete official Dublin Bus timetable for the local service day.
+    # This is separate from real-time predictions: scheduled departures remain
+    # available even when NTA TripUpdates only advertises the next few stops.
+    service_day = datetime.now(LOCAL_TZ).date()
+    service_day_key = service_day.strftime("%Y%m%d")
+    service_day_start = datetime.combine(service_day, datetime.min.time(), tzinfo=LOCAL_TZ)
+    timetable_by_stop = {}
+    for row in time_rows:
+        trip_id = str(row.get("trip_id") or "")
+        if trip_id not in dublin_bus_trip_ids:
+            continue
+        trip_info = trips.get(trip_id, {})
+        if not service_active(str(trip_info.get("service_id") or ""), service_day_key):
+            continue
+        stop_id = str(row.get("stop_id") or "")
+        stop = stops.get(stop_id)
+        if not stop or stop_id not in dublin_bus_stop_ids:
+            continue
+        clock = str(row.get("departure_time") or row.get("arrival_time") or "")
+        try:
+            hours, minutes, seconds = [int(part) for part in clock.split(":")]
+            departure_epoch = int((service_day_start + timedelta(hours=hours, minutes=minutes, seconds=seconds)).timestamp())
+        except (ValueError, TypeError):
+            continue
+        route_id = str(trip_info.get("route_id") or "")
+        route = routes.get(route_id, {})
+        agency_id = str(route.get("agency_id") or "")
+        timetable_by_stop.setdefault(stop_id, []).append({
+            "stopId": stop_id,
+            "route": str(route.get("route_short_name") or route.get("route_long_name") or route_id),
+            "routeId": route_id,
+            "destination": str(trip_info.get("trip_headsign") or ""),
+            "operator": str(agencies.get(agency_id, {}).get("agency_name") or "Bus Átha Cliath – Dublin Bus"),
+            "tripId": trip_id,
+            "arrivalEpoch": departure_epoch,
+            "source": "Official Dublin Bus GTFS scheduled timetable",
+        })
+    for departures in timetable_by_stop.values():
+        departures.sort(key=lambda item: item["arrivalEpoch"])
+    timetable_document = {
+        "source": "National Transport Authority static GTFS timetable",
+        "serviceDate": service_day.isoformat(),
+        "timezone": "Europe/Dublin",
+        "fetchedAt": datetime.now(timezone.utc).isoformat(),
+        "operatorScope": "Bus Átha Cliath – Dublin Bus only",
+        "stopCount": len(timetable_by_stop),
+        "departureCount": sum(len(items) for items in timetable_by_stop.values()),
+        "timetablesByStop": timetable_by_stop,
+    }
+    timetable_tmp = DATA / "timetables.json.tmp"
+    timetable_tmp.write_text(json.dumps(timetable_document, separators=(",", ":")), encoding="utf-8")
+    timetable_tmp.replace(DATA / "timetables.json")
+    print(f"Published full-day official timetable: {timetable_document['departureCount']} departures across {timetable_document['stopCount']} stops for {service_day.isoformat()}.")
+
     active_suffix_counts = {}
     active_suffix_examples = []
     for entity in entities:
