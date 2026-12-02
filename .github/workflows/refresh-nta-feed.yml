@@ -52,5 +52,8 @@ jobs:
             echo "Arrival snapshot unchanged."
           else
             git commit -m "Refresh NTA bus arrivals"
+            # Development commits may land while the feed is being fetched.
+            # Rebase the generated snapshot onto the latest main before publishing.
+            git pull --rebase origin main
             git push
           fi
