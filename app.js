@@ -167,7 +167,6 @@ async function search(){
  const ok=await loadFeed();if(!ok){message.textContent='Could not load NTA data. Please try again shortly.';button.disabled=false;return}
  if(!feedIsFresh()){message.textContent='NTA data is older than seven minutes. Arrival times are hidden until a fresh update is published.';button.disabled=false;return}
  if(searchMode==='route'){const route=term.toUpperCase();selectedStop=null;selectedRoute=route;message.textContent='';showRouteResults(route,routeValues(route));button.disabled=false;return}
- await loadTimetable();
  const stop=term,known=stopInfo(stop);if(!known){message.textContent='Stop '+stop+' was not found in the official NTA directory.';button.disabled=false;return}
  await loadTimetable(stop);
  selectedStop=stop;selectedRoute=null;const saved=read();if(!saved.some(v=>v.stop===stop)){saved.push({stop});localStorage.setItem(KEY,JSON.stringify(saved))}
