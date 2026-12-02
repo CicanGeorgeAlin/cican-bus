@@ -124,3 +124,6 @@ footer{color:#9e861b}
 
 /* Map legend and dense official stop markers */
 .map-legend{display:flex;flex-wrap:wrap;gap:14px;margin:0 0 10px;color:#d9c35a;font-size:11px}.map-legend span{display:inline-flex;align-items:center;gap:7px}.map-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ffd400;border:1px solid #fff1a3}.map-legend i.bus-key{background:#fff;border:3px solid #ffd400;width:13px;height:13px}
+
+/* Real reported vehicle heading; marker position is refreshed from NTA GPS. */
+.vehicle-icon-shell{background:transparent!important;border:0!important}.vehicle-marker{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border:2px solid #fff3a0;border-radius:50%;background:#15120a;color:#ffd400;font-size:19px;line-height:1;text-shadow:0 0 7px #ffd400;box-shadow:0 0 12px #ffd400;transform-origin:50% 50%}
