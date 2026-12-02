@@ -226,6 +226,35 @@ def main():
             })
     print("REALTIME_ROUTE_START_CANDIDATE_COUNTS " + json.dumps(candidate_counts))
     print("REALTIME_ROUTE_START_CANDIDATE_SAMPLES " + json.dumps(candidate_examples, ensure_ascii=False))
+    # Check whether the generated numeric trip key is stable across feed versions.
+    static_by_suffix_route = {}
+    for tid in dublin_bus_trip_ids:
+        route_id = str(trips.get(tid, {}).get("route_id") or "")
+        suffix = tid.rsplit("_", 1)[-1]
+        if route_id and suffix:
+            static_by_suffix_route.setdefault((route_id, suffix), []).append(tid)
+    suffix_counts = {}
+    suffix_examples = []
+    for entity in entities:
+        update = entity.get("trip_update") or entity.get("tripUpdate") or {}
+        trip = update.get("trip") or {}
+        route_id = str(trip.get("route_id") or trip.get("routeId") or "")
+        realtime_id = str(trip.get("trip_id") or trip.get("tripId") or "")
+        if route_id not in dublin_bus_route_ids or realtime_id in trips:
+            continue
+        suffix = realtime_id.rsplit("_", 1)[-1]
+        candidates = static_by_suffix_route.get((route_id, suffix), [])
+        count = len(candidates)
+        suffix_counts[str(count)] = suffix_counts.get(str(count), 0) + 1
+        if len(suffix_examples) < 30:
+            suffix_examples.append({
+                "realtime_trip_id": realtime_id, "route_id": route_id,
+                "start_date": trip.get("start_date") or trip.get("startDate"),
+                "start_time": trip.get("start_time") or trip.get("startTime"),
+                "suffix_candidate_count": count, "static_candidates": candidates[:5],
+            })
+    print("REALTIME_SUFFIX_ROUTE_CANDIDATE_COUNTS " + json.dumps(suffix_counts))
+    print("REALTIME_SUFFIX_ROUTE_CANDIDATE_SAMPLES " + json.dumps(suffix_examples, ensure_ascii=False))
     print("REALTIME_TRIP_ID_SAMPLES " + json.dumps(realtime_trip_ids[:20]))
     exact_matches = [trip_id for trip_id in realtime_trip_ids if trip_id in trips]
     print("REALTIME_TRIP_ID_MATCHES " + str(len(exact_matches)))
