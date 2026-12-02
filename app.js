@@ -90,7 +90,7 @@ function showRouteResults(route,values){
 }
 async function search(){
  const term=input.value.trim();if(!term){message.textContent=searchMode==='stop'?'Enter a bus stop number to continue.':'Enter a route number, for example 15A.';input.focus();return}
- if(searchMode==='stop'&&!/^\\d{1,12}$/.test(term)){message.textContent='Enter the numeric stop number printed on the stop sign.';return}
+ if(searchMode==='stop'&&!/^\d{1,12}$/.test(term)){message.textContent='Enter the numeric stop number printed on the stop sign.';return}
  if(searchMode==='route'&&!/^[A-Za-z0-9]{1,6}$/.test(term)){message.textContent='Enter a route such as 7, 15A or 41.';return}
  button.disabled=true;results.hidden=true;message.textContent='Loading official NTA arrival times…';
  const ok=await loadFeed();if(!ok){message.textContent='Could not load NTA data. Please try again shortly.';button.disabled=false;return}
