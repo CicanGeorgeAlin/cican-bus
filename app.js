@@ -19,7 +19,7 @@ function renderStopMarkers(){
  const signature=version+'|'+zoom+'|'+bounds.toBBoxString();
  if(renderedStopIndex===signature)return;
  stopLayer.clearLayers();
- visible.slice(0,900).forEach(stop=>{
+ visible.slice(0,350).forEach(stop=>{
   const lat=Number(stop.lat),lon=Number(stop.lon);
   const marker=L.circleMarker([lat,lon],{radius:4,color:'#fff1a3',weight:1,fillColor:'#ffd400',fillOpacity:.9,renderer:vehicleMap.options.renderer});
   const safeName=String(stop.name||'Bus stop').replace(/[&<>"']/g,'');
@@ -29,7 +29,7 @@ function renderStopMarkers(){
  });
  renderedStopIndex=signature;
  const caption=document.getElementById('vehicleMapCaption');
- if(caption)caption.textContent=visible.length+' official stops in this map area'+(visible.length>900?' · zoom in further to see all nearby stops':'')+'. Zoom in to reveal stops; pan the map to load the next area.';
+ if(caption)caption.textContent=visible.length+' official stops in this map area'+(visible.length>350?' · zoom in further to see all nearby stops':'')+'. Zoom in to reveal stops; pan the map to load the next area.';
 }
 function vehicleEntries(payload){const entities=payload?.data?.entity||[];const now=Math.floor(Date.now()/1000);return entities.map(e=>e.vehicle||e.vehicle_position||e.vehiclePosition).filter(v=>v&&v.position&&Number.isFinite(Number(v.position.latitude))&&Number.isFinite(Number(v.position.longitude))).map(v=>({id:v.vehicle?.id||v.vehicle?.label||v.vehicle?.license_plate||'Vehicle',route:v.trip?.route_id||'Route unavailable',lat:Number(v.position.latitude),lon:Number(v.position.longitude),bearing:Number(v.position.bearing),speed:Number(v.position.speed),timestamp:Number(v.timestamp)||0})).filter(v=>v.lat>=-90&&v.lat<=90&&v.lon>=-180&&v.lon<=180&&v.timestamp>0&&now-v.timestamp<=300&&now-v.timestamp>=-60);}
 function renderVehicleMap(payload){
@@ -37,7 +37,7 @@ function renderVehicleMap(payload){
  const bounds=vehicleMap.getBounds(),vehicles=vehicleEntries(payload),seen=new Set();let shown=0;
  vehicles.forEach(v=>{
   const id=String(v.id||'').trim();if(!id)return;
-  if(!bounds.contains([v.lat,v.lon])||shown>=250)return;
+  if(!bounds.contains([v.lat,v.lon])||shown>=120)return;
   seen.add(id);shown++;
   const bearing=Number.isFinite(v.bearing)?v.bearing:0;
   let marker=vehicleMarkers.get(id);
@@ -62,7 +62,7 @@ function renderVehicleMap(payload){
  vehicleMarkers.forEach((marker,id)=>{if(!seen.has(id)){vehicleLayer.removeLayer(marker);vehicleMarkers.delete(id);}});
  const status=document.getElementById('vehicleFeedStatus'),caption=document.getElementById('vehicleMapCaption');
  if(status)status.textContent=shown+' VEHICLES IN VIEW';
- if(caption)caption.textContent=vehicles.length?('Yellow dots: official stops. Triangles: recent NTA GPS positions. Showing '+shown+' vehicles in this map area; up to 250 are drawn at once to protect mobile performance. GPS snapshot: '+new Date(payload.fetchedAt).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'.'):'Yellow dots show official stops. No recent vehicle GPS positions are currently available; no locations are guessed.';
+ if(caption)caption.textContent=vehicles.length?('Yellow dots: official stops. Triangles: recent NTA GPS positions. Showing '+shown+' vehicles in this map area; up to 120 are drawn at once to protect mobile performance. GPS snapshot: '+new Date(payload.fetchedAt).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'.'):'Yellow dots show official stops. No recent vehicle GPS positions are currently available; no locations are guessed.';
 }
 function rebuildLiveArrivalOverlay(){
  liveArrivalOverlay=new Map();const fetched=Date.parse(liveTripFeed?.fetchedAt||'');
