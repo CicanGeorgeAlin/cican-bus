@@ -72,6 +72,10 @@ def main():
     for row in time_rows:
         if row.get("trip_id") in dublin_bus_trip_ids and row.get("stop_id") in stops:
             dublin_bus_stop_ids.add(row["stop_id"])
+    print(f"STATIC_DIAGNOSTICS agencies={len(agency_rows)} routes={len(route_rows)} trips={len(trips)} stops={len(stops)} stop_times={len(time_rows)}")
+    print("STATIC_AGENCIES " + json.dumps([{"agency_id": a.get("agency_id"), "agency_name": a.get("agency_name")} for a in agency_rows[:30]], ensure_ascii=False))
+    print("STATIC_ROUTE_AGENCIES " + json.dumps(sorted({(str(r.get("agency_id") or ""), str(agencies.get(str(r.get("agency_id") or ""), {}).get("agency_name") or "")) for r in route_rows})[:30], ensure_ascii=False))
+    print("STATIC_TRIP_ID_SAMPLES " + json.dumps(list(trips.keys())[:12]))
     if not dublin_bus_trip_ids or not dublin_bus_stop_ids:
         raise RuntimeError("Static GTFS did not identify any verified Dublin Bus trips and stops.")
 
@@ -96,6 +100,9 @@ def main():
         raise RuntimeError("NTA TripUpdates JSON did not contain an entity list.")
     if not entities:
         raise RuntimeError("NTA TripUpdates returned zero entities; preserving the previous published snapshot.")
+    realtime_trip_ids = [str((((e.get("trip_update") or e.get("tripUpdate") or {}).get("trip") or {}).get("trip_id") or "")) for e in entities]
+    print("REALTIME_TRIP_ID_SAMPLES " + json.dumps(realtime_trip_ids[:20]))
+    print("REALTIME_TRIP_ID_MATCHES " + str(sum(1 for trip_id in realtime_trip_ids if trip_id in trips)))
 
     now = int(time.time())
     by_stop = {}
