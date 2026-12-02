@@ -76,6 +76,16 @@ def main():
     print("STATIC_AGENCIES " + json.dumps([{"agency_id": a.get("agency_id"), "agency_name": a.get("agency_name")} for a in agency_rows[:30]], ensure_ascii=False))
     print("STATIC_ROUTE_AGENCIES " + json.dumps(sorted({(str(r.get("agency_id") or ""), str(agencies.get(str(r.get("agency_id") or ""), {}).get("agency_name") or "")) for r in route_rows})[:30], ensure_ascii=False))
     print("STATIC_TRIP_ID_SAMPLES " + json.dumps(list(trips.keys())[:12]))
+    # NTA publishes an operator reference because operators can be split across
+    # multiple individual GTFS archives. Inspect the official Dublin Bus entries
+    # rather than assuming the combined realtime-operator archive is complete.
+    try:
+        operator_csv = download("https://www.transportforireland.ie/transitData/Data/GTFS%20Operator%20Files.csv")
+        operator_rows = list(csv.DictReader(io.StringIO(operator_csv.decode("utf-8-sig"))))
+        db_operator_rows = [row for row in operator_rows if "dublin bus" in json.dumps(row, ensure_ascii=False).casefold() or "bus átha cliath" in json.dumps(row, ensure_ascii=False).casefold()]
+        print("NTA_DUBLIN_BUS_OPERATOR_FEEDS " + json.dumps(db_operator_rows[:30], ensure_ascii=False))
+    except Exception as exc:
+        print("NTA_OPERATOR_REFERENCE_ERROR " + str(exc))
     if not dublin_bus_trip_ids or not dublin_bus_stop_ids:
         raise RuntimeError("Static GTFS did not identify any verified Dublin Bus trips and stops.")
 
