@@ -83,5 +83,6 @@ if('serviceWorker'in navigator&&location.protocol.startsWith('http'))addEventLis
 loadFeed().then(()=>{updateBoardFeedStatus();render()});render();initVehicleMap();loadSecureGateway();updateStationClock();setInterval(updateStationClock,1000);
 // Refresh the published NTA snapshot regularly; update the countdown locally every second.
 setInterval(async()=>{if(document.visibilityState!=='visible')return;await loadFeed();updateBoardFeedStatus();if(selectedStop){const known=stopInfo(selectedStop);if(known&&feedIsFresh())showResults(selectedStop,known,getValues(selectedStop));else if(!feedIsFresh()){results.replaceChildren();results.hidden=false;const p=document.createElement('p');p.className='no-arrivals';p.textContent='Waiting for a fresh NTA update before showing arrival predictions.';results.append(p)}}render()},60000);
-setInterval(()=>{if(document.visibilityState==='visible')loadSecureGateway()},15000);\nsetInterval(()=>{if(document.visibilityState!=='visible'||!selectedStop||!arrivalsData||!feedIsFresh()||results.hidden)return;const known=stopInfo(selectedStop);if(known)showResults(selectedStop,known,getValues(selectedStop))},1000);
+setInterval(()=>{if(document.visibilityState==='visible')loadSecureGateway()},15000);
+setInterval(()=>{if(document.visibilityState!=='visible'||!selectedStop||!arrivalsData||!feedIsFresh()||results.hidden)return;const known=stopInfo(selectedStop);if(known)showResults(selectedStop,known,getValues(selectedStop))},1000);
 })();
