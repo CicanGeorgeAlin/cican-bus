@@ -105,7 +105,7 @@ def main():
         if not stop:
             continue
         stop_code = str(stop.get("stop_code", "")).strip()
-        record = {"stopId": stop_id, "stopCode": stop_code, "name": stop.get("stop_name", "")}
+        record = {"stopId": stop_id, "stopCode": stop_code, "name": stop.get("stop_name", ""), "lat": float(stop.get("stop_lat") or 0), "lon": float(stop.get("stop_lon") or 0)}
         stops_by_code[stop_id] = record
         if stop_code:
             stops_by_code[stop_code] = record
@@ -199,18 +199,14 @@ def main():
     for values in by_stop.values():
         values.sort(key=lambda x: x["arrivalEpoch"])
 
-    if not by_stop:
-        raise RuntimeError(
-            "NTA response contained entities but produced zero usable future arrivals; "
-            "preserving the previous published snapshot."
-        )
-
+    # A valid feed may have no future predictions overnight. Publish the fresh
+    # empty index and verified stop directory rather than leaving stale arrivals.
     document = {
         "source": "National Transport Authority",
         "feedEntityCount": len(entities),
         "feed": "GTFS-Realtime TripUpdates matched with static GTFS stop_times",
         "fetchedAt": datetime.now(timezone.utc).isoformat(),
-        "stopCount": len(by_stop),
+        "stopCount": len(dublin_bus_stop_ids),
         "arrivalCount": sum(len(v) for v in by_stop.values()),
         "stopsByCode": stops_by_code,
         "matchedTripCount": matched_trip_count,
