@@ -52,3 +52,10 @@ The website now has a Leaflet vehicle map and a secure gateway client. The gatew
 - The published snapshot is restricted to Bus Átha Cliath – Dublin Bus. Arrival predictions are derived from matched NTA TripUpdates and the static timetable; stale or unmatched predictions are not invented.
 - The frontend now filters vehicle positions against the verified Dublin Bus route-ID allowlist published with the next successful snapshot. Until that refreshed snapshot is available, unverified vehicle markers are deliberately hidden.
 - A successful GitHub Pages build confirms deployment, not the physical accuracy of GPS positions. Live GPS availability and movement still depend on the NTA VehiclePositions feed and require ongoing field/device verification.
+
+
+## GitHub Pages vehicle-position publishing (December 2026)
+
+The live map no longer needs the Cloudflare Worker at runtime. The existing GitHub Actions refresh job now fetches the official NTA TripUpdates feed, waits at least 65 seconds, then fetches the official NTA Vehicles feed using the repository-only `NTA_API_KEY` secret. The wait keeps the two realtime requests outside the NTA one-request-per-minute token limit. It writes a compact `data/vehicles.json` snapshot containing only recent positions with route IDs verified against the Dublin Bus static GTFS operator allowlist. The browser reads that public snapshot from the same GitHub Pages origin; no NTA key is sent to the browser.
+
+Vehicle snapshot freshness is checked before any marker is drawn. If the vehicle feed fails, the previous vehicle snapshot is preserved and the valid arrivals snapshot can still publish. GitHub Actions scheduled runs can be delayed, so this provides periodically refreshed GPS positions, not guaranteed second-by-second tracking. Cloudflare files remain in the repository as a legacy optional gateway, but are no longer required by the website.
