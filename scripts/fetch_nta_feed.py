@@ -53,6 +53,28 @@ def main():
     if not stops or not trips or not time_rows:
         raise RuntimeError("Static GTFS must contain stops.txt, trips.txt, routes.txt and stop_times.txt.")
 
+    # CICAN BUS is a Dublin Bus companion, not a directory for every TFI operator.
+    # Only include stops served by trips whose static GTFS route is explicitly
+    # assigned to Bus Atha Cliath / Dublin Bus. Unknown operators are excluded.
+    def is_dublin_bus(agency_name):
+        name = str(agency_name or "").casefold()
+        return "dublin bus" in name or "bus átha cliath" in name
+
+    dublin_bus_trip_ids = set()
+    for trip_id, trip_row in trips.items():
+        route = routes.get(str(trip_row.get("route_id", "")), {})
+        agency_id = str(route.get("agency_id") or "")
+        agency_name = agencies.get(agency_id, {}).get("agency_name", "")
+        if is_dublin_bus(agency_name):
+            dublin_bus_trip_ids.add(trip_id)
+
+    dublin_bus_stop_ids = set()
+    for row in time_rows:
+        if row.get("trip_id") in dublin_bus_trip_ids and row.get("stop_id") in stops:
+            dublin_bus_stop_ids.add(row["stop_id"])
+    if not dublin_bus_trip_ids or not dublin_bus_stop_ids:
+        raise RuntimeError("Static GTFS did not identify any verified Dublin Bus trips and stops.")
+
     # Timetable lookup: realtime updates commonly provide a delay, not an absolute epoch.
     scheduled = {}
     for row in time_rows:
@@ -78,7 +100,10 @@ def main():
     now = int(time.time())
     by_stop = {}
     stops_by_code = {}
-    for stop_id, stop in stops.items():
+    for stop_id in sorted(dublin_bus_stop_ids):
+        stop = stops.get(stop_id)
+        if not stop:
+            continue
         stop_code = str(stop.get("stop_code", "")).strip()
         record = {"stopId": stop_id, "stopCode": stop_code, "name": stop.get("stop_name", "")}
         stops_by_code[stop_id] = record
@@ -94,10 +119,12 @@ def main():
         trip = update.get("trip") or {}
         trip_id = str(trip.get("trip_id") or trip.get("tripId") or "")
         trip_info = trips.get(trip_id, {})
-        if trip_info:
-            matched_trip_count += 1
-        else:
+        if not trip_info:
             unmatched_trip_count += 1
+            continue
+        if trip_id not in dublin_bus_trip_ids:
+            continue
+        matched_trip_count += 1
 
         route_id = str(trip.get("route_id") or trip.get("routeId") or trip_info.get("route_id") or "")
         route = routes.get(route_id, {})
@@ -188,6 +215,7 @@ def main():
         "stopsByCode": stops_by_code,
         "matchedTripCount": matched_trip_count,
         "unmatchedTripCount": unmatched_trip_count,
+        "operatorScope": "Bus Átha Cliath – Dublin Bus only",
         "operators": sorted({item["operator"] for values in by_stop.values() for item in values if item.get("operator")}),
         "arrivalsByStop": by_stop,
     }
