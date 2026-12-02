@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Build a stop-indexed arrival snapshot from official NTA GTFS-Realtime + static GTFS."""
+"""Build verified stop arrivals and recent Dublin Bus GPS snapshots from official NTA GTFS-Realtime + static GTFS.
+
+Vehicle positions are published separately so the map can discard stale coordinates
+without ever interpolating or inventing a bus location.
+"""
 import csv, io, json, os, sys, time, zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
