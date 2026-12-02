@@ -69,6 +69,13 @@ def main():
 
     now = int(time.time())
     by_stop = {}
+    stops_by_code = {}
+    for stop_id, stop in stops.items():
+        stop_code = str(stop.get("stop_code", "")).strip()
+        record = {"stopId": stop_id, "stopCode": stop_code, "name": stop.get("stop_name", "")}
+        stops_by_code[stop_id] = record
+        if stop_code:
+            stops_by_code[stop_code] = record
     matched_trip_count = 0
     unmatched_trip_count = 0
 
@@ -158,6 +165,7 @@ def main():
         "fetchedAt": datetime.now(timezone.utc).isoformat(),
         "stopCount": len(by_stop),
         "arrivalCount": sum(len(v) for v in by_stop.values()),
+        "stopsByCode": stops_by_code,
         "matchedTripCount": matched_trip_count,
         "unmatchedTripCount": unmatched_trip_count,
         "arrivalsByStop": by_stop,
