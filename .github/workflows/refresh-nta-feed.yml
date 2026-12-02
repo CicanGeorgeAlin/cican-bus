@@ -5,6 +5,9 @@ on:
     paths:
       - '.github/workflows/refresh-nta-feed.yml'
       - 'scripts/fetch_nta_feed.py'
+      - 'app.js'
+      - 'index.html'
+      - 'service-worker.js'
   schedule:
     # GitHub Actions supports a minimum five-minute schedule interval.
     # Keep one predictable UTC cadence for the public snapshot publisher.
