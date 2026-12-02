@@ -6,23 +6,23 @@
 <title>CICAN BUS — Dublin Live Bus Map</title>
 <link rel="manifest" href="./manifest.json"><link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.12.0/dist/maplibre-gl.css">
-<link rel="stylesheet" href="./style.css?v=22">
+<link rel="stylesheet" href="./style.css?v=23">
 </head>
 <body>
 <div class="app-shell">
-<header class="topbar"><a class="brand" href="./" aria-label="CICAN BUS home"><span class="brand-mark">C</span><span class="brand-copy"><strong>CICAN <span>BUS</span></strong><small>DUBLIN · IRELAND</small></span></a><div class="topbar-live"><i></i><span id="boardFeedStatus">CONNECTING</span></div><button class="icon-button locate-button" id="locateBusButton" type="button" aria-label="Show my location" title="Show my location">◎</button><button class="icon-button" id="installButton" hidden aria-label="Install CICAN BUS">↓</button></header>
+<header class="topbar"><a class="brand" href="./" aria-label="CICAN BUS home"><span class="brand-mark">C</span><span class="brand-copy"><strong>CICAN <span>BUS</span></strong><small>DUBLIN · IRELAND</small></span></a><div class="topbar-live"><i></i><span id="boardFeedStatus">WAITING FOR APP</span></div><button class="icon-button locate-button" id="locateBusButton" type="button" aria-label="Show my location" title="Show my location">◎</button><button class="icon-button" id="installButton" hidden aria-label="Install CICAN BUS">↓</button></header>
 <main class="map-workspace">
 <section class="map-stage" aria-label="Live Dublin bus map">
 <div id="busMap" role="application" aria-label="Interactive map showing official Dublin Bus stops and verified bus positions"></div>
 <div class="map-search-overlay">
 <section class="search-card" id="search-card" aria-labelledby="stop-heading">
-<div class="search-title-row"><label id="stop-heading" for="stopInput">FIND A BUS STOP OR ROUTE</label><span id="vehicleFeedStatus">CONNECTING</span></div>
+<div class="search-title-row"><label id="stop-heading" for="stopInput">FIND A BUS STOP OR ROUTE</label><span id="vehicleFeedStatus">WAITING FOR APP</span></div>
 <div class="search-modes" role="group" aria-label="Search type"><button id="stopMode" class="mode-button active" type="button" aria-pressed="true">STOP</button><button id="routeMode" class="mode-button" type="button" aria-pressed="false">ROUTE</button></div>
 <div class="search-row"><input id="stopInput" type="search" inputmode="numeric" autocomplete="off" placeholder="Enter stop number"><button id="searchButton" type="button">SEARCH ↗</button></div>
 <p class="help-text" id="searchHelp">Search by the number printed on the bus stop sign.</p><p id="searchMessage" class="search-message" role="status" aria-live="polite"></p><div id="searchResults" class="search-results" aria-live="polite" hidden></div>
 </section>
 </div>
-<div class="map-bottom-left"><div class="city-stats"><strong id="busCityStats">BUS GPS LOADING</strong><span id="stationClock">--:--:--</span></div><div class="map-legend"><span><i class="stop-key"></i> BUS STOPS</span><span><i class="bus-key"></i> LIVE BUSES</span></div></div>
+<div class="map-bottom-left"><div class="city-stats"><strong id="busCityStats">WAITING FOR APP</strong><span id="stationClock">--:--:--</span></div><div class="map-legend"><span><i class="stop-key"></i> BUS STOPS</span><span><i class="bus-key"></i> LIVE BUSES</span></div></div>
 <p class="map-caption" id="vehicleMapCaption">Loading official bus stops and verified bus positions…</p>
 </section>
 <aside class="saved-panel" id="savedPanel"><div class="saved-panel-head"><div><p class="eyebrow">QUICK ACCESS</p><h2>Your saved stops</h2></div><button id="closeSavedPanel" type="button" aria-label="Close saved stops">×</button></div><span class="section-count" id="favouriteCount">0 SAVED</span><div id="favourites" class="empty-state"><span class="empty-icon">＋</span><p>Your favourite stops will appear here.</p><small>Save a stop for quicker access next time.</small></div><p class="saved-credit">CICAN BUS · CREATED BY CICAN GEORGE ALIN</p></aside>
@@ -30,6 +30,6 @@
 <nav class="bottom-nav" aria-label="Main navigation"><button class="nav-item active" id="mapNav" type="button"><span>⌖</span><small>MAP</small></button><button class="nav-item" id="stopsNav" type="button"><span>⌕</span><small>FIND STOP</small></button><button class="nav-item" id="savedNav" type="button"><span>☆</span><small>SAVED</small></button></nav>
 </div>
 <script src="https://unpkg.com/maplibre-gl@5.12.0/dist/maplibre-gl.js" defer></script>
-<script src="./api-config.js?v=2" defer></script>
-<script src="./app.js?v=34" defer></script>
+<script src="./api-config.js?v=3" defer></script>
+<script src="./app.js?v=35" defer></script>
 </body></html>
