@@ -1,6 +1,6 @@
 (() => {
 const input=document.getElementById('stopInput'),button=document.getElementById('searchButton'),message=document.getElementById('searchMessage'),results=document.getElementById('searchResults'),list=document.getElementById('favourites'),count=document.getElementById('favouriteCount'),install=document.getElementById('installButton'),KEY='cican-bus-favourite-stops-v1';
-let installPrompt=null, arrivalsData=null, selectedStop=null;
+let installPrompt=null, arrivalsData=null, selectedStop=null, searchMode='stop';
 let vehicleMap=null, vehicleLayer=null, liveVehicleFeed=null, liveTripFeed=null;
 function initVehicleMap(){if(vehicleMap||!window.L)return;const node=document.getElementById('busMap');if(!node)return;vehicleMap=L.map(node,{zoomControl:true}).setView([53.3498,-6.2603],12);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(vehicleMap);vehicleLayer=L.layerGroup().addTo(vehicleMap);setTimeout(()=>vehicleMap.invalidateSize(),250)}
 function vehicleEntries(payload){const entities=payload?.data?.entity||[];const now=Math.floor(Date.now()/1000);return entities.map(e=>e.vehicle||e.vehicle_position||e.vehiclePosition).filter(v=>v&&v.position&&Number.isFinite(Number(v.position.latitude))&&Number.isFinite(Number(v.position.longitude))).map(v=>({id:v.vehicle?.id||v.vehicle?.label||v.vehicle?.license_plate||'Vehicle',route:v.trip?.route_id||'Route unavailable',lat:Number(v.position.latitude),lon:Number(v.position.longitude),bearing:Number(v.position.bearing),speed:Number(v.position.speed),timestamp:Number(v.timestamp)||0})).filter(v=>v.lat>=-90&&v.lat<=90&&v.lon>=-180&&v.lon<=180&&v.timestamp>0&&now-v.timestamp<=300&&now-v.timestamp>=-60);}
@@ -63,17 +63,46 @@ function render(){
   row.append(info,remove);list.append(row);
  });
 }
+function routeValues(route){
+ const seen=new Set(),values=[];
+ const uniqueStops=Object.values(arrivalsData?.stopsByCode||{}).filter((v,i,a)=>v&&v.stopId&&a.findIndex(x=>x?.stopId===v.stopId)===i);
+ uniqueStops.forEach(stop=>(arrivalsData?.arrivalsByStop?.[stop.stopId]||[]).forEach(bus=>{
+  if(String(bus.route||'').trim().toUpperCase()!==route||Number(bus.arrivalEpoch)<=Date.now()/1000)return;
+  const key=bus.tripId+'|'+bus.stopId+'|'+bus.arrivalEpoch;if(seen.has(key))return;seen.add(key);
+  values.push({...bus,stopNumber:stop.stopCode||stop.stopId,stopName:stop.name||bus.stopName||'Stop'});
+ }));
+ return values.sort((a,b)=>a.arrivalEpoch-b.arrivalEpoch);
+}
+function showRouteResults(route,values){
+ results.replaceChildren();results.hidden=false;const heading=document.createElement('div');heading.className='results-heading';
+ const title=document.createElement('strong');title.textContent='ROUTE '+route;const stamp=document.createElement('small');
+ stamp.textContent=values.length?values.length+' UPCOMING STOP PREDICTIONS · NTA UPDATE '+fmtTime(Date.parse(arrivalsData.fetchedAt)/1000):'NTA UPDATE '+fmtTime(Date.parse(arrivalsData.fetchedAt)/1000);heading.append(title,stamp);results.append(heading);
+ if(!values.length){const none=document.createElement('p');none.className='no-arrivals';none.textContent='No upcoming live predictions for route '+route+' are currently listed. Try again after the next NTA update.';results.append(none);return;}
+ const label=document.createElement('p');label.className='arrival-label';label.textContent='NEXT PREDICTED DEPARTURES BY STOP · IRISH LOCAL TIME';results.append(label);
+ const wrap=document.createElement('div');wrap.className='arrival-list';values.slice(0,20).forEach(bus=>{
+  const card=document.createElement('article');card.className='arrival-card route-result-card';const main=document.createElement('div');main.className='arrival-main';
+  const stop=document.createElement('strong');stop.className='arrival-route';stop.textContent='STOP '+bus.stopNumber;
+  const name=document.createElement('span');name.className='arrival-destination';name.textContent=bus.stopName;
+  const dest=document.createElement('small');dest.className='arrival-operator';dest.textContent=bus.destination||'Destination unavailable';
+  const time=document.createElement('strong');time.className='arrival-time';time.textContent=fmtTime(bus.arrivalEpoch);
+  const cd=document.createElement('small');cd.className='arrival-status';cd.textContent=countdown(bus.arrivalEpoch);main.append(stop,name,dest);card.append(main,time,cd);wrap.append(card);
+ });results.append(wrap);
+}
 async function search(){
- const stop=input.value.trim();if(!stop){message.textContent='Enter a bus stop number to continue.';input.focus();return}
- if(!/^\d{1,12}$/.test(stop)){message.textContent='Enter the numeric stop number printed on the stop sign.';return}
+ const term=input.value.trim();if(!term){message.textContent=searchMode==='stop'?'Enter a bus stop number to continue.':'Enter a route number, for example 15A.';input.focus();return}
+ if(searchMode==='stop'&&!/^\\d{1,12}$/.test(term)){message.textContent='Enter the numeric stop number printed on the stop sign.';return}
+ if(searchMode==='route'&&!/^[A-Za-z0-9]{1,6}$/.test(term)){message.textContent='Enter a route such as 7, 15A or 41.';return}
  button.disabled=true;results.hidden=true;message.textContent='Loading official NTA arrival times…';
  const ok=await loadFeed();if(!ok){message.textContent='Could not load NTA data. Please try again shortly.';button.disabled=false;return}
- const known=stopInfo(stop);if(!known){message.textContent='Stop '+stop+' was not found in the official NTA directory.';button.disabled=false;return}
+ if(!feedIsFresh()){message.textContent='NTA data is older than seven minutes. Arrival times are hidden until a fresh update is published.';button.disabled=false;return}
+ if(searchMode==='route'){const route=term.toUpperCase();selectedStop=null;message.textContent='';showRouteResults(route,routeValues(route));button.disabled=false;return}
+ const stop=term,known=stopInfo(stop);if(!known){message.textContent='Stop '+stop+' was not found in the official NTA directory.';button.disabled=false;return}
  selectedStop=stop;const saved=read();if(!saved.some(v=>v.stop===stop)){saved.push({stop});localStorage.setItem(KEY,JSON.stringify(saved))}
- if(!feedIsFresh()){message.textContent='NTA data is older than seven minutes. Arrival times are hidden until a fresh update is published.'}
- else{message.textContent='';showResults(stop,known,getValues(stop))}
- render();button.disabled=false;
+ message.textContent='';showResults(stop,known,getValues(stop));render();button.disabled=false;
 }
+function setSearchMode(mode){searchMode=mode;const isStop=mode==='stop';document.getElementById('stopMode').classList.toggle('active',isStop);document.getElementById('routeMode').classList.toggle('active',!isStop);document.getElementById('stopMode').setAttribute('aria-pressed',String(isStop));document.getElementById('routeMode').setAttribute('aria-pressed',String(!isStop));input.inputMode=isStop?'numeric':'text';input.placeholder=isStop?'Enter stop number':'Enter route, e.g. 15A';document.getElementById('searchHelp').textContent=isStop?'Enter the stop number shown on the bus-stop sign.':'Search a Dublin Bus route to see its upcoming predicted stops.';message.textContent='';results.hidden=true;input.value='';input.focus();}
+document.getElementById('stopMode').addEventListener('click',()=>setSearchMode('stop'));
+document.getElementById('routeMode').addEventListener('click',()=>setSearchMode('route'));
 button.addEventListener('click',search);input.addEventListener('keydown',e=>{if(e.key==='Enter')search()});
 document.getElementById('stopsNav').addEventListener('click',()=>{document.getElementById('stop-heading').scrollIntoView({behavior:'smooth',block:'center'});input.focus({preventScroll:true})});
 document.getElementById('savedNav').addEventListener('click',()=>list.scrollIntoView({behavior:'smooth',block:'center'}));
