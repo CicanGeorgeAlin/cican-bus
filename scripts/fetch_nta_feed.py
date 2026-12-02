@@ -523,7 +523,10 @@ def main():
             except (TypeError, ValueError):
                 rejected_vehicle_count += 1
                 continue
-            if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+            # Reject default/missing GPS coordinates and positions outside Ireland.
+            # Dublin Bus services can extend beyond Dublin, so use an Ireland-wide
+            # envelope rather than a narrow city box.
+            if not (51.2 <= latitude <= 55.8 and -11.2 <= longitude <= -5.2):
                 rejected_vehicle_count += 1
                 continue
             if not timestamp or vehicle_now - timestamp > 300 or timestamp - vehicle_now > 60:
