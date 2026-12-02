@@ -1,6 +1,12 @@
 name: Deploy CICAN BUS Cloudflare Worker
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'worker/index.js'
+      - 'wrangler.toml'
+      - '.github/workflows/deploy-cloudflare-worker.yml'
   workflow_dispatch:
 
 permissions:
