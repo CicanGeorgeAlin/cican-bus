@@ -484,6 +484,96 @@ def main():
         f"Matched trips: {matched_trip_count}; unmatched trips: {unmatched_trip_count}."
     )
 
+    # Fetch official VehiclePositions after a full 65-second gap from the
+    # TripUpdates request. This respects the NTA token's one-request-per-minute
+    # fair-use limit while keeping both feeds in the same GitHub Actions run.
+    # A vehicle-feed failure must not block a valid arrival snapshot.
+    try:
+        print("Waiting 65 seconds before the second NTA realtime request...")
+        time.sleep(65)
+        vehicle_raw = download(
+            "https://api.nationaltransport.ie/gtfsr/v2/Vehicles?format=json",
+            headers=headers,
+            timeout=45,
+        )
+        vehicle_payload = json.loads(vehicle_raw.decode("utf-8-sig"))
+        vehicle_entities = vehicle_payload.get("entity", []) if isinstance(vehicle_payload, dict) else None
+        if not isinstance(vehicle_entities, list):
+            raise RuntimeError("NTA Vehicles JSON did not contain an entity list.")
+        vehicle_now = int(time.time())
+        route_names = {
+            route_id: str(route.get("route_short_name") or route.get("route_long_name") or route_id)
+            for route_id, route in routes.items()
+            if route_id in dublin_bus_route_ids
+        }
+        published_vehicles = []
+        rejected_vehicle_count = 0
+        for entity in vehicle_entities:
+            vehicle = entity.get("vehicle") or entity.get("vehicle_position") or entity.get("vehiclePosition") or {}
+            trip_descriptor = vehicle.get("trip") or {}
+            position = vehicle.get("position") or {}
+            route_id = str(trip_descriptor.get("route_id") or trip_descriptor.get("routeId") or "")
+            if route_id not in dublin_bus_route_ids:
+                rejected_vehicle_count += 1
+                continue
+            try:
+                latitude = float(position.get("latitude"))
+                longitude = float(position.get("longitude"))
+                timestamp = int(vehicle.get("timestamp") or 0)
+            except (TypeError, ValueError):
+                rejected_vehicle_count += 1
+                continue
+            if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+                rejected_vehicle_count += 1
+                continue
+            if not timestamp or vehicle_now - timestamp > 300 or timestamp - vehicle_now > 60:
+                rejected_vehicle_count += 1
+                continue
+            descriptor = vehicle.get("vehicle") or {}
+            vehicle_id = str(
+                descriptor.get("id") or descriptor.get("label") or
+                descriptor.get("license_plate") or entity.get("id") or ""
+            )
+            if not vehicle_id:
+                rejected_vehicle_count += 1
+                continue
+            bearing = position.get("bearing")
+            speed = position.get("speed")
+            published_vehicles.append({
+                "id": vehicle_id,
+                "route": route_names.get(route_id, route_id),
+                "routeId": route_id,
+                "tripId": str(trip_descriptor.get("trip_id") or trip_descriptor.get("tripId") or ""),
+                "lat": latitude,
+                "lon": longitude,
+                "bearing": float(bearing) if bearing is not None else None,
+                "speed": float(speed) if speed is not None else None,
+                "timestamp": timestamp,
+            })
+        vehicle_document = {
+            "source": "National Transport Authority GTFS-Realtime VehiclePositions",
+            "feed": "Vehicles",
+            "fetchedAt": datetime.now(timezone.utc).isoformat(),
+            "headerTimestamp": (vehicle_payload.get("header") or {}).get("timestamp"),
+            "entityCount": len(vehicle_entities),
+            "vehicleCount": len(published_vehicles),
+            "rejectedCount": rejected_vehicle_count,
+            "operatorScope": "Bus Átha Cliath – Dublin Bus only",
+            "vehicles": published_vehicles,
+        }
+        vehicle_tmp = DATA / "vehicles.json.tmp"
+        vehicle_tmp.write_text(json.dumps(vehicle_document, separators=(",", ":")), encoding="utf-8")
+        vehicle_tmp.replace(DATA / "vehicles.json")
+        print(
+            f"Published {len(published_vehicles)} verified recent Dublin Bus GPS positions; "
+            f"rejected {rejected_vehicle_count} unverified/stale positions."
+        )
+    except Exception as vehicle_error:
+        print(
+            "VEHICLE_FEED_WARNING: " + type(vehicle_error).__name__ + ": " + str(vehicle_error) +
+            ". Keeping the previous vehicle snapshot; the arrival feed remains publishable."
+        )
+
 if __name__ == "__main__":
     try:
         main()
