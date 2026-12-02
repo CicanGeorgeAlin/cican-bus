@@ -19,15 +19,23 @@ jobs:
       - name: Check out website
         uses: actions/checkout@v4
 
+      - name: Set daily static GTFS cache key
+        id: gtfs-date
+        run: echo "day=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
       - name: Restore cached official static GTFS
+        id: gtfs-cache
         uses: actions/cache@v4
         with:
           path: data/gtfs-static.zip
-          key: cican-nta-static-gtfs-realtime-v3
+          key: cican-nta-static-${{ steps.gtfs-date.outputs.day }}
+          restore-keys: |
+            cican-nta-static-
 
       - name: Fetch and match NTA realtime updates to stops
         env:
           NTA_API_KEY: ${{ secrets.NTA_API_KEY }}
+          REFRESH_STATIC_GTFS: ${{ steps.gtfs-cache.outputs.cache-hit != 'true' }}
         run: python3 scripts/fetch_nta_feed.py
 
       - name: Publish stop-indexed arrivals to GitHub Pages
