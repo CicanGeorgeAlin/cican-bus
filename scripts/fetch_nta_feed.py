@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Build a small, stop-indexed CICAN BUS snapshot from official NTA GTFS data."""
+"""Build a stop-indexed arrival snapshot from official NTA GTFS-Realtime + static GTFS."""
 import csv, io, json, os, sys, time, zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
 
 API_KEY = os.environ.get("NTA_API_KEY", "").strip()
 if not API_KEY:
@@ -14,6 +15,7 @@ STATIC_URL = "https://www.transportforireland.ie/transitData/Data/GTFS_Realtime.
 DATA = Path("data")
 STATIC_ZIP = DATA / "gtfs-static.zip"
 OUTPUT = DATA / "arrivals.json"
+LOCAL_TZ = ZoneInfo("Europe/Dublin")
 
 def download(url, headers=None, timeout=60):
     req = Request(url, headers=headers or {"User-Agent": "CICAN-BUS/1.0"})
@@ -23,82 +25,123 @@ def download(url, headers=None, timeout=60):
         return response.read()
 
 def csv_rows(zf, filename):
-    # GTFS archives can contain a folder prefix; find the matching basename.
     name = next((n for n in zf.namelist() if n.rstrip("/").split("/")[-1] == filename), None)
     if not name:
         return []
     raw = zf.read(name).decode("utf-8-sig")
     return list(csv.DictReader(io.StringIO(raw)))
 
-def pick(obj, *names):
-    if not isinstance(obj, dict): return None
-    for name in names:
-        if name in obj: return obj[name]
-    return None
-
 def main():
     DATA.mkdir(exist_ok=True)
-    # Static GTFS is cached by the workflow and refreshed weekly.
+    # Always refresh static GTFS weekly by using a versioned Actions cache.
     if not STATIC_ZIP.exists() or STATIC_ZIP.stat().st_size == 0:
         STATIC_ZIP.write_bytes(download(STATIC_URL))
     with zipfile.ZipFile(STATIC_ZIP) as zf:
-        stops = {r.get("stop_id",""): r for r in csv_rows(zf, "stops.txt")}
-        trips = {r.get("trip_id",""): r for r in csv_rows(zf, "trips.txt")}
-        routes = {r.get("route_id",""): r for r in csv_rows(zf, "routes.txt")}
-    if not stops or not trips:
-        raise RuntimeError("Static GTFS archive is missing stops.txt or trips.txt.")
+        stop_rows = csv_rows(zf, "stops.txt")
+        trip_rows = csv_rows(zf, "trips.txt")
+        route_rows = csv_rows(zf, "routes.txt")
+        time_rows = csv_rows(zf, "stop_times.txt")
+    stops = {r.get("stop_id", ""): r for r in stop_rows if r.get("stop_id")}
+    trips = {r.get("trip_id", ""): r for r in trip_rows if r.get("trip_id")}
+    routes = {r.get("route_id", ""): r for r in route_rows if r.get("route_id")}
+    if not stops or not trips or not time_rows:
+        raise RuntimeError("Static GTFS must contain stops.txt, trips.txt, routes.txt and stop_times.txt.")
 
-    # NTA's Azure API Management subscription key is sent in its standard header.
+    # Timetable lookup: realtime updates commonly provide a delay, not an absolute epoch.
+    scheduled = {}
+    for row in time_rows:
+        try:
+            scheduled[(row.get("trip_id", ""), int(row.get("stop_sequence", "-1")))] = row.get("arrival_time") or row.get("departure_time") or ""
+        except ValueError:
+            continue
+
     headers = {
         "Accept": "application/json",
         "Ocp-Apim-Subscription-Key": API_KEY,
-        # Keep compatibility with subscriptions provisioned with the legacy/custom header.
         "x-api-key": API_KEY,
         "User-Agent": "CICAN-BUS-GitHub-Action/1.0",
     }
     raw = download(TRIP_UPDATES_URL, headers=headers, timeout=45)
     payload = json.loads(raw.decode("utf-8-sig"))
-    entities = pick(payload, "entity", "entities") or []
+    entities = payload.get("entity", []) if isinstance(payload, dict) else []
     if not isinstance(entities, list):
         raise RuntimeError("NTA TripUpdates JSON did not contain an entity list.")
 
-    by_stop = {}
     now = int(time.time())
+    by_stop = {}
+    matched_trip_count = 0
+    unmatched_trip_count = 0
+
     for entity in entities:
-        update = pick(entity, "tripUpdate", "trip_update")
-        if not isinstance(update, dict): continue
-        trip = pick(update, "trip") or {}
-        trip_id = pick(trip, "tripId", "trip_id")
-        trip_info = trips.get(str(trip_id), {})
-        route = routes.get(trip_info.get("route_id", ""), {})
-        route_name = route.get("route_short_name") or route.get("route_long_name") or ""
+        update = entity.get("trip_update") or entity.get("tripUpdate")
+        if not isinstance(update, dict):
+            continue
+        trip = update.get("trip") or {}
+        trip_id = str(trip.get("trip_id") or trip.get("tripId") or "")
+        trip_info = trips.get(trip_id, {})
+        if trip_info:
+            matched_trip_count += 1
+        else:
+            unmatched_trip_count += 1
+
+        route_id = str(trip.get("route_id") or trip.get("routeId") or trip_info.get("route_id") or "")
+        route = routes.get(route_id, {})
+        route_name = route.get("route_short_name") or route.get("route_long_name") or route_id
         headsign = trip_info.get("trip_headsign") or ""
-        stop_updates = pick(update, "stopTimeUpdate", "stop_time_update") or []
+        start_date = str(trip.get("start_date") or "")
+        stop_updates = update.get("stop_time_update") or update.get("stopTimeUpdate") or []
+
         for su in stop_updates:
-            stop_id = str(pick(su, "stopId", "stop_id") or "")
-            if not stop_id: continue
+            stop_id = str(su.get("stop_id") or su.get("stopId") or "")
             stop = stops.get(stop_id)
-            if not stop: continue
-            arrival = pick(su, "arrival") or {}
-            departure = pick(su, "departure") or {}
-            epoch = pick(arrival, "time") or pick(departure, "time")
-            if epoch is None: continue
-            try: epoch = int(epoch)
-            except (TypeError, ValueError): continue
-            if epoch < now - 120 or epoch > now + 3 * 3600: continue
+            if not stop:
+                continue
+
+            sequence = su.get("stop_sequence", su.get("stopSequence"))
+            try:
+                sequence = int(sequence)
+            except (TypeError, ValueError):
+                sequence = -1
+
+            arrival = su.get("arrival") or {}
+            departure = su.get("departure") or {}
+            absolute = arrival.get("time") or departure.get("time")
+            delay = arrival.get("delay")
+            if delay is None:
+                delay = departure.get("delay")
+
+            epoch = None
+            if absolute is not None:
+                try:
+                    epoch = int(absolute)
+                except (TypeError, ValueError):
+                    epoch = None
+
+            # If NTA supplies only delay, reconstruct the arrival from the scheduled GTFS stop time.
+            if epoch is None and start_date and trip_id and sequence >= 0:
+                clock = scheduled.get((trip_id, sequence), "")
+                try:
+                    hours, minutes, seconds = [int(x) for x in clock.split(":")]
+                    service_start = datetime.strptime(start_date, "%Y%m%d").replace(tzinfo=LOCAL_TZ)
+                    scheduled_dt = service_start + timedelta(hours=hours, minutes=minutes, seconds=seconds)
+                    epoch = int(scheduled_dt.timestamp()) + int(delay or 0)
+                except (ValueError, TypeError):
+                    epoch = None
+
+            if epoch is None or epoch < now - 180 or epoch > now + 4 * 3600:
+                continue
+
             item = {
                 "stopId": stop_id,
                 "stopName": stop.get("stop_name", ""),
                 "route": str(route_name),
                 "destination": str(headsign),
-                "tripId": str(trip_id or ""),
+                "tripId": trip_id,
                 "arrivalEpoch": epoch,
                 "arrivalTime": datetime.fromtimestamp(epoch, timezone.utc).isoformat(),
-                "delaySeconds": pick(su, "arrival", "departure") and pick(pick(su, "arrival") or {}, "delay") or None,
-                "source": "NTA GTFS-Realtime",
+                "delaySeconds": int(delay) if delay is not None else None,
+                "source": "NTA GTFS-Realtime + GTFS timetable",
             }
-            # NTA stop signs use GTFS stop_code; realtime entities join on stop_id.
-            # Publish both identifiers so passengers can search the printed stop number.
             aliases = {stop_id}
             stop_code = str(stop.get("stop_code", "")).strip()
             if stop_code:
@@ -108,19 +151,27 @@ def main():
 
     for values in by_stop.values():
         values.sort(key=lambda x: x["arrivalEpoch"])
+
     document = {
         "source": "National Transport Authority",
-        "feed": "GTFS-Realtime v2 TripUpdates + GTFS static",
+        "feed": "GTFS-Realtime TripUpdates matched with static GTFS stop_times",
         "fetchedAt": datetime.now(timezone.utc).isoformat(),
         "stopCount": len(by_stop),
+        "arrivalCount": sum(len(v) for v in by_stop.values()),
+        "matchedTripCount": matched_trip_count,
+        "unmatchedTripCount": unmatched_trip_count,
         "arrivalsByStop": by_stop,
     }
     tmp = OUTPUT.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(document, separators=(",", ":")), encoding="utf-8")
     tmp.replace(OUTPUT)
-    print(f"Published {sum(map(len, by_stop.values()))} arrival updates across {len(by_stop)} stops.")
+    print(
+        f"Published {document['arrivalCount']} indexed arrival records across {len(by_stop)} stop IDs/codes. "
+        f"Matched trips: {matched_trip_count}; unmatched trips: {unmatched_trip_count}."
+    )
 
 if __name__ == "__main__":
-    try: main()
+    try:
+        main()
     except Exception as exc:
         sys.exit(f"CICAN BUS feed refresh failed: {type(exc).__name__}: {exc}")
