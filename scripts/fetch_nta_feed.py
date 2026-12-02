@@ -185,6 +185,47 @@ def main():
     print("REALTIME_ROUTE_ID_SAMPLES " + json.dumps(sorted(realtime_route_counts.items(), key=lambda x: -x[1])[:40]))
     print("REALTIME_DUBLIN_ROUTE_UNMATCHED_SAMPLES " + json.dumps(realtime_dublin_route_samples[:20], ensure_ascii=False))
     print("REALTIME_UNMATCHED_TRIP_SAMPLES " + json.dumps(realtime_unmatched_samples, ensure_ascii=False))
+    # Candidate bridge: realtime trip IDs can rotate independently while route IDs
+    # remain stable. Compare route + advertised start_time to the first scheduled
+    # departure of each static trip; this is diagnostic only until uniqueness is proven.
+    first_departure_by_trip = {}
+    for row in time_rows:
+        tid = str(row.get("trip_id") or "")
+        if tid not in dublin_bus_trip_ids:
+            continue
+        try:
+            seq = int(row.get("stop_sequence", "-1"))
+        except (TypeError, ValueError):
+            seq = -1
+        current = first_departure_by_trip.get(tid)
+        if current is None or seq < current[0]:
+            first_departure_by_trip[tid] = (seq, row.get("departure_time") or row.get("arrival_time") or "")
+    static_by_route_start = {}
+    for tid, (seq, clock) in first_departure_by_trip.items():
+        route_id = str(trips.get(tid, {}).get("route_id") or "")
+        if route_id and clock:
+            static_by_route_start.setdefault((route_id, clock), []).append(tid)
+    candidate_counts = {}
+    candidate_examples = []
+    for entity in entities:
+        update = entity.get("trip_update") or entity.get("tripUpdate") or {}
+        trip = update.get("trip") or {}
+        route_id = str(trip.get("route_id") or trip.get("routeId") or "")
+        start_time = str(trip.get("start_time") or trip.get("startTime") or "")
+        trip_id = str(trip.get("trip_id") or trip.get("tripId") or "")
+        if route_id not in dublin_bus_route_ids or trip_id in trips:
+            continue
+        count = len(static_by_route_start.get((route_id, start_time), []))
+        candidate_counts[str(count)] = candidate_counts.get(str(count), 0) + 1
+        if len(candidate_examples) < 20:
+            candidate_examples.append({
+                "realtime_trip_id": trip_id, "route_id": route_id,
+                "start_date": trip.get("start_date") or trip.get("startDate"),
+                "start_time": start_time, "static_candidate_count": count,
+                "static_candidates": static_by_route_start.get((route_id, start_time), [])[:5],
+            })
+    print("REALTIME_ROUTE_START_CANDIDATE_COUNTS " + json.dumps(candidate_counts))
+    print("REALTIME_ROUTE_START_CANDIDATE_SAMPLES " + json.dumps(candidate_examples, ensure_ascii=False))
     print("REALTIME_TRIP_ID_SAMPLES " + json.dumps(realtime_trip_ids[:20]))
     exact_matches = [trip_id for trip_id in realtime_trip_ids if trip_id in trips]
     print("REALTIME_TRIP_ID_MATCHES " + str(len(exact_matches)))
