@@ -98,39 +98,9 @@ def main():
     print("STATIC_AGENCIES " + json.dumps([{"agency_id": a.get("agency_id"), "agency_name": a.get("agency_name")} for a in agency_rows[:30]], ensure_ascii=False))
     print("STATIC_ROUTE_AGENCIES " + json.dumps(sorted({(str(r.get("agency_id") or ""), str(agencies.get(str(r.get("agency_id") or ""), {}).get("agency_name") or "")) for r in route_rows})[:30], ensure_ascii=False))
     print("STATIC_TRIP_ID_SAMPLES " + json.dumps(list(trips.keys())[:12]))
-    # NTA publishes an operator reference because operators can be split across
-    # multiple individual GTFS archives. Inspect the official Dublin Bus entries
-    # rather than assuming the combined realtime-operator archive is complete.
-    operator_dublin_trip_ids = set()
-    try:
-        operator_csv = download("https://www.transportforireland.ie/transitData/Data/GTFS%20Operator%20Files.csv")
-        operator_rows = list(csv.DictReader(io.StringIO(operator_csv.decode("utf-8-sig"))))
-        db_operator_rows = [row for row in operator_rows if "dublin bus" in json.dumps(row, ensure_ascii=False).casefold() or "bus átha cliath" in json.dumps(row, ensure_ascii=False).casefold()]
-        print("NTA_DUBLIN_BUS_OPERATOR_FEEDS " + json.dumps(db_operator_rows[:30], ensure_ascii=False))
-        # Verify the operator-specific official archive against the live feed.
-        operator_url = "https://www.transportforireland.ie/transitData/Data/GTFS_Dublin_Bus.zip"
-        operator_zip_bytes = download(operator_url, timeout=90)
-        with zipfile.ZipFile(io.BytesIO(operator_zip_bytes)) as operator_zip:
-            operator_trips = csv_rows(operator_zip, "trips.txt")
-            operator_routes = csv_rows(operator_zip, "routes.txt")
-            operator_agencies = csv_rows(operator_zip, "agency.txt")
-        operator_trip_ids = {row.get("trip_id", "") for row in operator_trips if row.get("trip_id")}
-        operator_route_map = {row.get("route_id", ""): row for row in operator_routes}
-        operator_agency_map = {row.get("agency_id", ""): row for row in operator_agencies}
-        operator_trip_ids = {
-            row.get("trip_id", "") for row in operator_trips
-            if is_dublin_bus(operator_agency_map.get(
-                str(operator_route_map.get(str(row.get("route_id", "")), {}).get("agency_id") or ""), {}
-            ).get("agency_name", ""))
-        }
-        operator_dublin_trip_ids = operator_trip_ids
-        print("DUBLIN_BUS_ARCHIVE_DIAGNOSTICS " + json.dumps({
-            "trip_count": len(operator_trip_ids),
-            "agency_rows": operator_agencies,
-            "sample_trip_ids": list(sorted(operator_trip_ids))[:10],
-        }, ensure_ascii=False))
-    except Exception as exc:
-        print("NTA_OPERATOR_REFERENCE_ERROR " + str(exc))
+    # The combined static GTFS agency table is the authoritative scope filter.
+    # Do not download the separate operator archive on every refresh; it was
+    # diagnostic only and added unnecessary latency to the live publishing job.
     if not dublin_bus_trip_ids or not dublin_bus_stop_ids:
         raise RuntimeError("Static GTFS did not identify any verified Dublin Bus trips and stops.")
 
