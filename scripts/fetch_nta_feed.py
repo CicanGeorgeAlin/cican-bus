@@ -332,6 +332,20 @@ def main():
             }, ensure_ascii=False))
             break
 
+    def resolve_dublin_bus_trip(trip_descriptor):
+        """Resolve only a uniquely active static Dublin Bus trip."""
+        realtime_id = str(trip_descriptor.get("trip_id") or trip_descriptor.get("tripId") or "")
+        if realtime_id in dublin_bus_trip_ids:
+            return realtime_id
+        route_id = str(trip_descriptor.get("route_id") or trip_descriptor.get("routeId") or "")
+        start_date = str(trip_descriptor.get("start_date") or trip_descriptor.get("startDate") or "")
+        if route_id not in dublin_bus_route_ids or not start_date or "_" not in realtime_id:
+            return None
+        suffix = realtime_id.rsplit("_", 1)[-1]
+        candidates = static_by_suffix_route.get((route_id, suffix), [])
+        active = [tid for tid in candidates if service_active(str(trips.get(tid, {}).get("service_id") or ""), start_date)]
+        return active[0] if len(active) == 1 else None
+
     now = int(time.time())
     by_stop = {}
     stops_by_code = {}
@@ -353,11 +367,10 @@ def main():
             continue
         trip = update.get("trip") or {}
         trip_id = str(trip.get("trip_id") or trip.get("tripId") or "")
-        trip_info = trips.get(trip_id, {})
+        static_trip_id = resolve_dublin_bus_trip(trip)
+        trip_info = trips.get(static_trip_id or "", {})
         if not trip_info:
             unmatched_trip_count += 1
-            continue
-        if trip_id not in dublin_bus_trip_ids:
             continue
         matched_trip_count += 1
 
@@ -399,7 +412,7 @@ def main():
 
             # If NTA supplies only delay, reconstruct the arrival from the scheduled GTFS stop time.
             if epoch is None and start_date and trip_id and sequence >= 0:
-                clock = scheduled.get((trip_id, sequence), "")
+                clock = scheduled.get((static_trip_id, sequence), "")
                 try:
                     hours, minutes, seconds = [int(x) for x in clock.split(":")]
                     service_start = datetime.strptime(start_date, "%Y%m%d").replace(tzinfo=LOCAL_TZ)
@@ -419,6 +432,7 @@ def main():
                 "operator": str(operator_name),
                 "routeType": str(route_type),
                 "tripId": trip_id,
+                "staticTripId": static_trip_id,
                 "arrivalEpoch": epoch,
                 "arrivalTime": datetime.fromtimestamp(epoch, timezone.utc).isoformat(),
                 "delaySeconds": int(delay) if delay is not None else None,
@@ -449,7 +463,7 @@ def main():
     document = {
         "source": "National Transport Authority",
         "feedEntityCount": len(entities),
-        "feed": "GTFS-Realtime TripUpdates matched with static GTFS stop_times",
+        "feed": "NTA GTFS-Realtime matched to active Dublin Bus GTFS trips",
         "fetchedAt": datetime.now(timezone.utc).isoformat(),
         "stopCount": len(dublin_bus_stop_ids),
         "arrivalCount": sum(len(v) for v in by_stop.values()),
