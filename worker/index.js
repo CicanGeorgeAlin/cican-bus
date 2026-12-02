@@ -117,7 +117,7 @@ export default {
         status: 200,
         headers: {
           "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": "public, max-age=10, s-maxage=60",
+          "Cache-Control": "public, max-age=60",
           "X-CICAN-Cache": "MISS",
           "X-CICAN-Feed": feedName,
           ...corsHeaders(origin)
