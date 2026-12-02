@@ -4,7 +4,7 @@ let installPrompt=null, arrivalsData=null, selectedStop=null;
 function read(){try{const x=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(x)?x.filter(v=>v&&typeof v.stop==='string'):[]}catch{return[]}}
 function feedIsFresh(){if(!arrivalsData?.fetchedAt)return false;const age=Date.now()-Date.parse(arrivalsData.fetchedAt);return Number.isFinite(age)&&age>=0&&age<15*60*1000}
 function fmtTime(epoch){return new Intl.DateTimeFormat('en-IE',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Europe/Dublin'}).format(new Date(epoch*1000))}
-function countdown(epoch){const seconds=Math.ceil(epoch-Date.now()/1000);if(seconds<=0)return 'DUE';const mins=Math.ceil(seconds/60);return mins===1?'1 MIN':' '+mins+' MIN' }
+function countdown(epoch){const seconds=Math.ceil(epoch-Date.now()/1000);if(seconds<=0)return 'DUE';const mins=Math.ceil(seconds/60);return mins===1?'1 MIN':mins+' MIN' }
 function updateStationClock(){const now=new Date();const clock=document.getElementById('stationClock'),date=document.getElementById('stationDate');if(clock)clock.textContent=new Intl.DateTimeFormat('en-IE',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,timeZone:'Europe/Dublin'}).format(now);if(date)date.textContent=new Intl.DateTimeFormat('en-IE',{weekday:'short',day:'2-digit',month:'short',year:'numeric',timeZone:'Europe/Dublin'}).format(now).toUpperCase()+' · DUBLIN';}
 function updateBoardFeedStatus(){const badge=document.getElementById('boardFeedStatus');if(!badge)return;const fresh=feedIsFresh();badge.textContent=fresh?'LIVE FEED':'FEED DELAYED';badge.classList.toggle('feed-delayed',!fresh);}
 async function loadFeed(){try{const response=await fetch('./data/arrivals.json?ts='+Date.now(),{cache:'no-store'});if(!response.ok)throw new Error('HTTP '+response.status);const data=await response.json();if(!data?.arrivalsByStop||!data?.stopsByCode||!data?.fetchedAt)throw new Error('Arrival index incomplete');arrivalsData=data;updateBoardFeedStatus();return true}catch(error){arrivalsData=null;updateBoardFeedStatus();console.warn('CICAN BUS feed',error);return false}}
@@ -28,7 +28,7 @@ function showResults(stop,known,values){
  const title=document.createElement('strong');title.textContent='STOP '+stop+' · '+known.name;
  const fetched=Date.parse(arrivalsData.fetchedAt);
  const age=Math.max(0,Math.floor((Date.now()-fetched)/60000));
- const stamp=document.createElement('small');stamp.textContent='NTA feed updated '+fmtTime(fetched/1000)+' · '+(age===0?'just now':age+' min ago');
+ const stamp=document.createElement('small');stamp.textContent='NTA UPDATE '+fmtTime(fetched/1000)+' · '+(age===0?'JUST NOW':age+' MIN AGO');
  heading.append(title,stamp);results.append(heading);
  if(values.length){const note=document.createElement('p');note.className='arrival-label';note.textContent='EXPECTED ARRIVAL · IRISH LOCAL TIME';results.append(note,makeArrivalCard(values))}
  else{
@@ -36,7 +36,7 @@ function showResults(stop,known,values){
   const past=all.filter(v=>Number(v.arrivalEpoch)<=Date.now()/1000).sort((a,b)=>b.arrivalEpoch-a.arrivalEpoch)[0];
   const none=document.createElement('p');none.className='no-arrivals';
   if(past) none.textContent='The last recorded bus was due at '+fmtTime(past.arrivalEpoch)+', and that prediction has passed. '+(age>=5?'The NTA snapshot is '+age+' minutes old. Waiting for the next feed refresh.':'There are no later live predictions for this stop yet.');
-  else none.textContent='This is a valid stop, but the current NTA snapshot contains no live arrival prediction. The next bus may not yet be included in the feed.';
+  else none.textContent='No live buses are currently listed for this stop. Check again shortly.';
   results.append(none);
  }
 }
