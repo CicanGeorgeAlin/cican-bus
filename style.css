@@ -4,3 +4,53 @@
 .search-results{margin-top:14px;padding:14px;border:1px solid #3a3a3a;border-radius:14px;background:#090909}.results-heading{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}.results-heading strong{font-size:14px;color:#fff}.results-heading small,.arrival-status{font-size:10px;color:#999}.arrival-list{display:grid;gap:8px;margin-top:8px}.arrival-card{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;padding:12px;border:1px solid #303030;border-radius:11px;background:#111}.arrival-main{display:flex;flex-direction:column;gap:4px}.arrival-route{font-size:14px;color:#fff}.arrival-destination{font-size:11px;color:#bbb}.arrival-time{grid-column:2;grid-row:1;font-size:21px;color:#fff;font-variant-numeric:tabular-nums}.arrival-status{grid-column:2;grid-row:2;text-align:right}.no-arrivals{margin:0;color:#bbb;font-size:12px;line-height:1.6}.search-results[hidden]{display:none}
 
 .arrival-label{font-size:10px;letter-spacing:.13em;color:#aaa;margin:0 0 8px}.arrival-card{grid-template-columns:1fr auto;min-height:76px}.arrival-time{font-size:30px;font-weight:800;letter-spacing:-.04em;color:#fff;line-height:1.1}.arrival-status{font-size:12px;font-weight:600;color:#ddd}.arrival-main{gap:6px}.arrival-route{font-size:16px}.arrival-destination{font-size:13px}.results-heading small{font-size:11px;color:#aaa}
+
+
+/* Dublin electronic stop display */
+:root{--board-yellow:#ffd400;--board-black:#080806;--board-muted:#c6a900}
+body{background:#050505;color:#f4f4f4}
+.app-shell{max-width:760px;padding-left:16px;padding-right:16px}
+.topbar{height:68px;border-bottom:1px solid #252525}
+.brand-mark{border-radius:8px;border-color:var(--board-yellow);color:var(--board-yellow);box-shadow:none}
+.brand-copy strong{letter-spacing:.13em}
+.brand-copy small{color:#999}
+.station-board{margin:22px 0 20px;background:var(--board-black);border:2px solid #393500;border-radius:4px;padding:16px 15px 13px;box-shadow:0 0 0 1px #000,0 12px 30px #0009;position:relative;overflow:hidden}
+.station-board:before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,#ffffff05 0px,#ffffff05 1px,transparent 1px,transparent 4px);opacity:.28}
+.board-top,.board-bottom{display:flex;justify-content:space-between;align-items:center;gap:8px;position:relative}
+.board-brand{font-size:12px;font-weight:900;letter-spacing:.19em;color:var(--board-yellow)}
+.board-live{font-size:9px;letter-spacing:.12em;font-weight:800;color:var(--board-yellow);display:flex;align-items:center;gap:7px}
+.board-live i{width:7px;height:7px;border-radius:50%;background:var(--board-yellow);box-shadow:0 0 9px var(--board-yellow);animation:boardPulse 1.8s infinite}
+.board-clock-wrap{padding:25px 0 20px;display:flex;flex-direction:column;align-items:center;position:relative}
+.board-caption,.station-date{font-size:9px;letter-spacing:.19em;font-weight:800;color:#b9a000}
+.station-clock{font-family:"Courier New",monospace;font-weight:900;font-size:clamp(54px,15vw,88px);line-height:1.05;letter-spacing:.045em;color:var(--board-yellow);font-variant-numeric:tabular-nums;text-shadow:0 0 5px #ffd40066,0 0 18px #ffd40020;margin:8px 0}
+.station-date{color:#e1c000;font-size:10px}
+.board-divider{height:1px;background:#544700;position:relative}
+.board-bottom{padding-top:11px;color:#a89416;font-size:8px;font-weight:800;letter-spacing:.1em;position:relative}
+.search-card{padding:15px;margin-top:16px;border:1px solid #3a3300;border-radius:4px;background:#10100b;box-shadow:none}
+.search-card label{color:var(--board-yellow);letter-spacing:.12em}
+.search-row{gap:7px}
+.search-row input{height:48px;border-radius:3px;border:1px solid #5c5000;background:#050504;color:var(--board-yellow);font-family:"Courier New",monospace;font-weight:700}
+.search-row input::placeholder{color:#82751c}
+.search-row input:focus{border-color:var(--board-yellow);box-shadow:0 0 0 2px #ffd40022}
+.search-row button{border-radius:3px;background:var(--board-yellow);color:#080800;font-size:10px}
+.help-text{color:#a99b48}
+.search-message{color:var(--board-yellow)}
+.search-results{border:1px solid #655600;border-radius:3px;background:#080806;padding:12px}
+.results-heading strong{color:var(--board-yellow);font-family:"Courier New",monospace;letter-spacing:.04em}
+.results-heading small{color:#a99b48;font-family:"Courier New",monospace}
+.arrival-label{color:#c6ad20}
+.arrival-list{gap:5px}
+.arrival-card{border:1px solid #3f3700;border-radius:2px;background:#111108;min-height:84px;padding:11px 12px}
+.arrival-route{color:var(--board-yellow);font-family:"Courier New",monospace;font-size:18px;font-weight:900;letter-spacing:.04em}
+.arrival-destination{color:#f2e7a5;font-size:13px;font-weight:600}
+.arrival-time{color:var(--board-yellow);font-family:"Courier New",monospace;font-size:25px;letter-spacing:.02em;text-shadow:0 0 8px #ffd40022}
+.arrival-status{color:#e6c900;font-family:"Courier New",monospace;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.no-arrivals{color:#f0d95e;font-family:"Courier New",monospace;font-size:12px}
+.section-heading h2{color:#fff}
+.section-count{color:#b4a13b}
+.empty-state,.favourite-item,.info-panel{border-radius:4px}
+.bottom-nav{background:#080806f2;border-top-color:#554900}
+.nav-item.active{color:var(--board-yellow)}
+footer{color:#79714a}
+@keyframes boardPulse{50%{opacity:.35;box-shadow:0 0 2px var(--board-yellow)}}
+@media(max-width:390px){.station-board{padding:13px 11px}.board-bottom{font-size:7px}.arrival-card{grid-template-columns:1fr auto}.arrival-time{font-size:22px}}
