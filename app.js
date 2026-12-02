@@ -2,122 +2,14 @@
 const input=document.getElementById('stopInput'),button=document.getElementById('searchButton'),message=document.getElementById('searchMessage'),results=document.getElementById('searchResults'),list=document.getElementById('favourites'),count=document.getElementById('favouriteCount'),install=document.getElementById('installButton'),KEY='cican-bus-favourite-stops-v1';
 let installPrompt=null, arrivalsData=null, selectedStop=null, selectedRoute=null, searchMode='stop';
 let vehicleMap=null, vehicleLayer=null, stopLayer=null, userLocationLayer=null, liveVehicleFeed=null, liveTripFeed=null, renderedStopIndex=null, liveArrivalOverlay=new Map(), vehicleMarkers=new Map();
-function initVehicleMap(){if(vehicleMap||!window.L)return;const node=document.getElementById('busMap');if(!node)return;vehicleMap=L.map(node,{zoomControl:true}).setView([53.3498,-6.2603],12);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(vehicleMap);vehicleMap.options.renderer=L.canvas({padding:0.5});vehicleLayer=L.layerGroup().addTo(vehicleMap);stopLayer=L.layerGroup().addTo(vehicleMap);userLocationLayer=L.layerGroup().addTo(vehicleMap);addLocationControl();vehicleMap.on('moveend zoomend',()=>{renderedStopIndex=null;renderStopMarkers();if(liveVehicleFeed)renderVehicleMap(liveVehicleFeed)});setTimeout(()=>vehicleMap.invalidateSize(),250)}
-function addLocationControl(){
- if(!vehicleMap||!window.L)return;
- const control=L.control({position:'topleft'});
- control.onAdd=()=>{
-  const wrap=L.DomUtil.create('div','leaflet-bar cican-location-control');
-  const button=L.DomUtil.create('button','',wrap);
-  button.type='button';button.textContent='◎';button.title='Show my location';button.setAttribute('aria-label','Show my location');
-  L.DomEvent.disableClickPropagation(wrap);L.DomEvent.disableScrollPropagation(wrap);
-  button.addEventListener('click',()=>{
-   if(!navigator.geolocation){const caption=document.getElementById('vehicleMapCaption');if(caption)caption.textContent='Location is not supported by this browser.';return;}
-   button.disabled=true;button.textContent='…';
-   navigator.geolocation.getCurrentPosition(position=>{
-    const lat=position.coords.latitude,lon=position.coords.longitude,accuracy=Math.max(10,Math.min(Number(position.coords.accuracy)||50,2000));
-    userLocationLayer.clearLayers();
-    L.circle([lat,lon],{radius:accuracy,color:'#8ec5ff',weight:1,fillColor:'#2f8fff',fillOpacity:.12}).addTo(userLocationLayer);
-    L.circleMarker([lat,lon],{radius:8,color:'#fff',weight:3,fillColor:'#258cff',fillOpacity:1}).bindPopup('Your current location · visible only on this device').addTo(userLocationLayer);
-    vehicleMap.setView([lat,lon],Math.max(vehicleMap.getZoom(),16),{animate:true});
-    const caption=document.getElementById('vehicleMapCaption');if(caption)caption.textContent='Your location is shown on this device only. Nearby official stops load as you zoom in.';
-    button.disabled=false;button.textContent='◎';
-   },error=>{
-    const caption=document.getElementById('vehicleMapCaption');
-    if(caption)caption.textContent=error.code===1?'Location permission was denied. Allow location access in your browser settings and try again.':'Your location could not be determined. Check GPS and try again.';
-    button.disabled=false;button.textContent='◎';
-   },{enableHighAccuracy:true,maximumAge:15000,timeout:12000});
-  });
-  return wrap;
- };
- control.addTo(vehicleMap);
-}
-function renderStopMarkers(){
- if(!vehicleMap||!stopLayer||!arrivalsData?.stopsByCode)return;
- const version=arrivalsData.fetchedAt;
- const zoom=vehicleMap.getZoom();
- if(zoom<11){if(renderedStopIndex!=="zoomed-out"){stopLayer.clearLayers();renderedStopIndex="zoomed-out";}const caption=document.getElementById('vehicleMapCaption');if(caption)caption.textContent='Zoom in to see nearby official Dublin Bus stops. This keeps the map responsive on mobile.';return;}
- const bounds=vehicleMap.getBounds();
- const seen=new Set(),visible=[];
- Object.values(arrivalsData.stopsByCode).forEach(stop=>{
-  if(!stop||!stop.stopId||seen.has(stop.stopId))return;seen.add(stop.stopId);
-  const lat=Number(stop.lat),lon=Number(stop.lon);
-  if(!Number.isFinite(lat)||!Number.isFinite(lon)||!lat||!lon||!bounds.contains([lat,lon]))return;
-  visible.push(stop);
- });
- const signature=version+'|'+zoom+'|'+bounds.toBBoxString();
- if(renderedStopIndex===signature)return;
- stopLayer.clearLayers();
- // Render every stop in the current map area. Nearby points are grouped into
- // lightweight screen-space clusters so thousands of stops do not create
- // thousands of DOM/SVG nodes on mobile devices.
- const cellSize=zoom>=16?18:zoom>=14?26:zoom>=13?32:zoom>=12?38:46;
- const buckets=new Map();
- visible.forEach(stop=>{
-  const point=vehicleMap.latLngToContainerPoint([Number(stop.lat),Number(stop.lon)]);
-  const key=Math.floor(point.x/cellSize)+':'+Math.floor(point.y/cellSize);
-  if(!buckets.has(key))buckets.set(key,[]);
-  buckets.get(key).push(stop);
- });
- buckets.forEach(group=>{
-  if(group.length===1){
-   const stop=group[0],lat=Number(stop.lat),lon=Number(stop.lon);
-   const marker=L.circleMarker([lat,lon],{radius:4,color:'#fff1a3',weight:1,fillColor:'#ffd400',fillOpacity:.9,renderer:vehicleMap.options.renderer});
-   const safeName=String(stop.name||'Bus stop').replace(/[&<>"']/g,'');
-   const code=String(stop.stopCode||stop.stopId).replace(/[&<>"']/g,'');
-   marker.bindPopup('<strong>BUS STOP '+code+'</strong><br>'+safeName);
-   stopLayer.addLayer(marker);
-   return;
-  }
-  const lat=group.reduce((sum,s)=>sum+Number(s.lat),0)/group.length;
-  const lon=group.reduce((sum,s)=>sum+Number(s.lon),0)/group.length;
-  const icon=L.divIcon({className:'stop-cluster-shell',html:'<span class="stop-cluster-count">'+group.length+'</span>',iconSize:[30,30],iconAnchor:[15,15]});
-  const cluster=L.marker([lat,lon],{icon,keyboard:true,title:group.length+' bus stops · zoom in to separate'});
-  cluster.bindPopup('<strong>'+group.length+' OFFICIAL BUS STOPS</strong><br>Zoom in to see individual stops.');
-  cluster.on('click',()=>vehicleMap.setView([lat,lon],Math.min(vehicleMap.getZoom()+2,18),{animate:true}));
-  stopLayer.addLayer(cluster);
- });
- renderedStopIndex=signature;
- const caption=document.getElementById('vehicleMapCaption');
- if(caption)caption.textContent=visible.length+' official stops in this map area. Clusters combine close stops; zoom in to separate them and pan to explore.';
-}
-function vehicleEntries(payload){const now=Math.floor(Date.now()/1000);const fetched=Date.parse(payload?.fetchedAt||'');if(!Number.isFinite(fetched)||Date.now()-fetched>7*60*1000||fetched>Date.now()+60000)return[];const allowedRoutes=new Set(arrivalsData?.dublinBusRouteIds||[]);if(!allowedRoutes.size)return[];return (Array.isArray(payload?.vehicles)?payload.vehicles:[]).filter(v=>v&&allowedRoutes.has(String(v.routeId||''))).map(v=>({id:String(v.id||''),route:String(v.route||v.routeId||''),routeId:String(v.routeId||''),lat:Number(v.lat),lon:Number(v.lon),bearing:Number(v.bearing),speed:Number(v.speed),timestamp:Number(v.timestamp)||0})).filter(v=>v.id&&Number.isFinite(v.lat)&&Number.isFinite(v.lon)&&v.lat>=51.2&&v.lat<=55.8&&v.lon>=-11.2&&v.lon<=-5.2&&v.timestamp>0&&now-v.timestamp<=300&&now-v.timestamp>=-60);}
-function renderVehicleMap(payload){
- initVehicleMap();if(!vehicleMap||!vehicleLayer)return;renderStopMarkers();
- const bounds=vehicleMap.getBounds(),center=vehicleMap.getCenter(),vehicles=vehicleEntries(payload);
- // Prioritise buses nearest the centre of the current map view so the mobile
- // marker limit shows the most useful vehicles instead of feed-order entries.
- const inView=vehicles.filter(v=>bounds.contains([v.lat,v.lon])).map(v=>({vehicle:v,distance:center.distanceTo([v.lat,v.lon])}));
- inView.sort((a,b)=>a.distance-b.distance);
- const visible=inView.slice(0,120),seen=new Set();let shown=0;
- visible.forEach(entry=>{
-  const v=entry.vehicle,id=String(v.id||'').trim();if(!id)return;
-  seen.add(id);shown++;
-  const bearing=Number.isFinite(v.bearing)&&v.bearing>=0&&v.bearing<=360?v.bearing:0;
-  let marker=vehicleMarkers.get(id);
-  if(marker){
-   const old=marker.getLatLng();
-   if(Math.abs(old.lat-v.lat)>0.00001||Math.abs(old.lng-v.lon)>0.00001)marker.setLatLng([v.lat,v.lon]);
-   if(marker._cicanBearing!==bearing){
-    const icon=L.divIcon({className:'vehicle-icon-shell',html:'<span class="vehicle-marker" style="transform:rotate('+bearing+'deg)" aria-hidden="true">▲</span>',iconSize:[28,28],iconAnchor:[14,14]});
-    marker.setIcon(icon);marker._cicanBearing=bearing;
-   }
-  }else{
-   const icon=L.divIcon({className:'vehicle-icon-shell',html:'<span class="vehicle-marker" style="transform:rotate('+bearing+'deg)" aria-hidden="true">▲</span>',iconSize:[28,28],iconAnchor:[14,14]});
-   marker=L.marker([v.lat,v.lon],{icon});marker._cicanBearing=bearing;vehicleMarkers.set(id,marker);vehicleLayer.addLayer(marker);
-  }
-  const safe=(value)=>String(value??'').replace(/[&<>"']/g,'');
-  const reported=new Date(v.timestamp*1000).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-  const popup='<strong>BUS '+safe(v.id)+'</strong><br>Route: '+safe(v.route)+'<br>GPS reported: '+reported;
-  if(marker._cicanPopup)marker.setPopupContent(popup);
-  else{marker.bindPopup(popup);marker._cicanPopup=true;}
- });
- vehicleMarkers.forEach((marker,id)=>{if(!seen.has(id)){vehicleLayer.removeLayer(marker);vehicleMarkers.delete(id);}});
- const status=document.getElementById('vehicleFeedStatus'),caption=document.getElementById('vehicleMapCaption');
- if(!arrivalsData?.dublinBusRouteIds?.length){if(status)status.textContent='VERIFYING ROUTES';if(caption)caption.textContent='Waiting for the official stop index to verify Dublin Bus route IDs. Unverified vehicles are hidden.';return;}
- if(status)status.textContent=shown+' VEHICLES IN VIEW';
- if(caption)caption.textContent=vehicles.length?('Yellow dots: official stops. Triangles: verified Dublin Bus GPS positions. Showing '+shown+' nearest vehicles in this map area; up to 120 are drawn at once to protect mobile performance. GPS snapshot: '+new Date(payload.fetchedAt).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'.'):'Yellow dots show official stops. No recent verified Dublin Bus GPS positions are currently available; no locations are guessed.';
-}
+function stopFeatureCollection(){const seen=new Set(),features=[];Object.values(arrivalsData?.stopsByCode||{}).forEach(stop=>{if(!stop?.stopId||seen.has(String(stop.stopId)))return;seen.add(String(stop.stopId));const lat=Number(stop.lat),lon=Number(stop.lon);if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat<51.2||lat>55.8||lon<-11.2||lon>-5.2)return;features.push({type:'Feature',geometry:{type:'Point',coordinates:[lon,lat]},properties:{stopId:String(stop.stopId),stopCode:String(stop.stopCode||stop.stopId),name:String(stop.name||'Bus stop')}});});return{type:'FeatureCollection',features};}
+function openMapStop(properties){const code=String(properties?.stopCode||'').trim(),known=stopInfo(code);if(!known)return;selectedStop=code;selectedRoute=null;input.value=code;searchMode='stop';document.getElementById('stopMode').classList.add('active');document.getElementById('routeMode').classList.remove('active');document.getElementById('stopMode').setAttribute('aria-pressed','true');document.getElementById('routeMode').setAttribute('aria-pressed','false');message.textContent='';results.hidden=false;showResults(code,known,getValues(code));const saved=read();if(!saved.some(v=>v.stop===code)){saved.push({stop:code});localStorage.setItem(KEY,JSON.stringify(saved));render();}}
+function initVehicleMap(){if(vehicleMap||!window.maplibregl)return;const node=document.getElementById('busMap');if(!node)return;vehicleMap=new maplibregl.Map({container:'busMap',style:'https://tiles.openfreemap.org/styles/liberty',center:[-6.2594,53.3477],zoom:12,minZoom:9,maxZoom:19,attributionControl:false,renderWorldCopies:false,dragRotate:false,touchPitch:false,pitchWithRotate:false,cooperativeGestures:false,fadeDuration:0,antialias:false,trackResize:true});vehicleMap.addControl(new maplibregl.NavigationControl({showCompass:false,visualizePitch:false}),'top-right');vehicleMap.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-left');vehicleMap.on('load',()=>{vehicleMap.addSource('cican-bus-stops',{type:'geojson',data:stopFeatureCollection(),cluster:true,clusterMaxZoom:16,clusterRadius:38});vehicleMap.addLayer({id:'cican-stop-clusters',type:'circle',source:'cican-bus-stops',filter:['has','point_count'],paint:{'circle-color':'#111713','circle-radius':['step',['get','point_count'],18,10,22,30,26,75,30],'circle-stroke-color':'#ffd400','circle-stroke-width':2,'circle-opacity':.98}});vehicleMap.addLayer({id:'cican-stop-cluster-count',type:'symbol',source:'cican-bus-stops',filter:['has','point_count'],layout:{'text-field':['to-string',['get','point_count']],'text-font':['Open Sans Bold','Arial Unicode MS Bold'],'text-size':12},paint:{'text-color':'#ffd400'}});vehicleMap.addLayer({id:'cican-stop-points',type:'circle',source:'cican-bus-stops',filter:['!',['has','point_count']],paint:{'circle-radius':['interpolate',['linear'],['zoom'],9,3.5,14,5,17,7],'circle-color':'#ffd400','circle-stroke-color':'#111713','circle-stroke-width':2,'circle-opacity':1}});vehicleMap.addSource('cican-live-buses',{type:'geojson',data:{type:'FeatureCollection',features:[]}});vehicleMap.addLayer({id:'cican-bus-dots',type:'circle',source:'cican-live-buses',paint:{'circle-radius':8,'circle-color':'#111713','circle-stroke-color':'#fff4b0','circle-stroke-width':2}});vehicleMap.addLayer({id:'cican-bus-direction',type:'symbol',source:'cican-live-buses',layout:{'text-field':'▲','text-font':['Open Sans Bold','Arial Unicode MS Bold'],'text-size':17,'text-rotate':['get','bearing'],'text-rotation-alignment':'map','text-allow-overlap':true},paint:{'text-color':'#ffd400','text-halo-color':'#111713','text-halo-width':1.5}});vehicleMap.addSource('cican-user-location',{type:'geojson',data:{type:'FeatureCollection',features:[]}});vehicleMap.addLayer({id:'cican-user-accuracy',type:'circle',source:'cican-user-location',filter:['==',['get','kind'],'accuracy'],paint:{'circle-radius':18,'circle-color':'#258cff','circle-opacity':.12,'circle-stroke-color':'#8ec5ff','circle-stroke-width':1}});vehicleMap.addLayer({id:'cican-user-dot',type:'circle',source:'cican-user-location',filter:['==',['get','kind'],'position'],paint:{'circle-radius':7,'circle-color':'#258cff','circle-stroke-color':'#fff','circle-stroke-width':2}});vehicleMap.on('click','cican-stop-clusters',e=>{const f=vehicleMap.queryRenderedFeatures(e.point,{layers:['cican-stop-clusters']})[0];if(!f)return;vehicleMap.getSource('cican-bus-stops').getClusterExpansionZoom(f.properties.cluster_id,(err,zoom)=>{if(!err)vehicleMap.easeTo({center:f.geometry.coordinates,zoom:Math.min(zoom,18),duration:450});});});vehicleMap.on('click','cican-stop-points',e=>{const f=vehicleMap.queryRenderedFeatures(e.point,{layers:['cican-stop-points']})[0];if(f)openMapStop(f.properties);});vehicleMap.on('click','cican-bus-dots',showBusPopup);vehicleMap.on('click','cican-bus-direction',showBusPopup);['cican-stop-clusters','cican-stop-points','cican-bus-dots','cican-bus-direction'].forEach(layer=>{vehicleMap.on('mouseenter',layer,()=>vehicleMap.getCanvas().style.cursor='pointer');vehicleMap.on('mouseleave',layer,()=>vehicleMap.getCanvas().style.cursor='');});vehicleMap.on('moveend',()=>{if(liveVehicleFeed)renderVehicleMap(liveVehicleFeed);});if(arrivalsData)renderStopMarkers();if(liveVehicleFeed)renderVehicleMap(liveVehicleFeed);const caption=document.getElementById('vehicleMapCaption');if(caption)caption.textContent='Tap a yellow stop to see its timetable. Tap a bus to inspect its route and GPS report.';});vehicleMap.on('error',e=>console.warn('CICAN BUS map:',e.error||e));}
+function showBusPopup(event){const feature=vehicleMap.queryRenderedFeatures(event.point,{layers:['cican-bus-dots','cican-bus-direction']})[0];if(!feature)return;const p=feature.properties||{},safe=v=>String(v??'').replace(/[&<>"']/g,'');const stamp=Number(p.timestamp)>0?new Date(Number(p.timestamp)*1000).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Unavailable';new maplibregl.Popup({closeButton:true,closeOnClick:true,offset:14}).setLngLat(feature.geometry.coordinates).setHTML('<strong>BUS '+safe(p.id)+'</strong><br>Route: '+safe(p.route)+'<br>GPS reported: '+stamp).addTo(vehicleMap);}
+function addLocationControl(){}
+function renderStopMarkers(){if(!vehicleMap||!arrivalsData?.stopsByCode||!vehicleMap.isStyleLoaded())return;const source=vehicleMap.getSource('cican-bus-stops');if(source)source.setData(stopFeatureCollection());const caption=document.getElementById('vehicleMapCaption');if(caption)caption.textContent=Object.keys(arrivalsData.stopsByCode).length.toLocaleString('en-IE')+' official Dublin Bus stops mapped. Tap a stop for its timetable; clusters separate as you zoom in.';}
+function vehicleEntries(payload){const now=Math.floor(Date.now()/1000),fetched=Date.parse(payload?.fetchedAt||'');if(!Number.isFinite(fetched)||Date.now()-fetched>7*60*1000||fetched>Date.now()+60000)return[];const allowedRoutes=new Set(arrivalsData?.dublinBusRouteIds||[]);if(!allowedRoutes.size)return[];return (Array.isArray(payload?.vehicles)?payload.vehicles:[]).filter(v=>v&&allowedRoutes.has(String(v.routeId||''))).map(v=>({id:String(v.id||''),route:String(v.route||v.routeId||''),routeId:String(v.routeId||''),lat:Number(v.lat),lon:Number(v.lon),bearing:Number(v.bearing),speed:Number(v.speed),timestamp:Number(v.timestamp)||0})).filter(v=>v.id&&Number.isFinite(v.lat)&&Number.isFinite(v.lon)&&v.lat>=51.2&&v.lat<=55.8&&v.lon>=-11.2&&v.lon<=-5.2&&v.timestamp>0&&now-v.timestamp<=300&&now-v.timestamp>=-60);}
+function renderVehicleMap(payload){initVehicleMap();if(!vehicleMap||!vehicleMap.isStyleLoaded())return;const vehicles=vehicleEntries(payload),center=vehicleMap.getCenter(),bounds=vehicleMap.getBounds();const inView=vehicles.filter(v=>bounds.contains([v.lon,v.lat])).map(v=>({v,distance:Math.hypot((v.lon-center.lng)*Math.cos(center.lat*Math.PI/180),v.lat-center.lat)}));inView.sort((a,b)=>a.distance-b.distance);const visible=inView.slice(0,250);const features=visible.map(({v})=>({type:'Feature',geometry:{type:'Point',coordinates:[v.lon,v.lat]},properties:{id:v.id,route:v.route,bearing:Number.isFinite(v.bearing)&&v.bearing>=0&&v.bearing<=360?v.bearing:0,timestamp:v.timestamp,speed:Number.isFinite(v.speed)?v.speed:0}}));const source=vehicleMap.getSource('cican-live-buses');if(source)source.setData({type:'FeatureCollection',features});const moving=vehicles.filter(v=>Number.isFinite(v.speed)&&v.speed>0.5).length;const status=document.getElementById('vehicleFeedStatus'),caption=document.getElementById('vehicleMapCaption');if(status)status.textContent=moving+' MOVING · '+vehicles.length+' GPS';if(caption)caption.textContent=vehicles.length?'Showing '+visible.length+' nearby verified buses. '+moving+' report movement in the latest feed. Tap a bus for its route and GPS timestamp.':'No recent verified Dublin Bus GPS positions are currently available. Stops and timetable search remain available.';const stats=document.getElementById('busCityStats');if(stats)stats.textContent=moving.toLocaleString('en-IE')+' MOVING BUSES';}
 function rebuildLiveArrivalOverlay(){
  liveArrivalOverlay=new Map();const fetched=Date.parse(liveTripFeed?.fetchedAt||'');
  if(!Number.isFinite(fetched)||Date.now()-fetched>150000||Date.now()<fetched-60000)return;
