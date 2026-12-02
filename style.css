@@ -309,3 +309,13 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--bus-bg);color:va
     transform:translateX(-50%);
   }
 }
+
+/* Full-day timetable: show every scheduled departure in a contained scroll list. */
+.search-results{max-height:min(42dvh,390px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#9c8100 rgba(255,255,255,.06)}
+.arrival-list{max-height:none;overflow:visible}
+.arrival-card{min-height:72px}
+.arrival-status{white-space:nowrap}
+@media(max-width:600px){
+ .search-card{max-height:calc(100dvh - 150px)}
+ .search-results{max-height:min(43dvh,420px)}
+}
