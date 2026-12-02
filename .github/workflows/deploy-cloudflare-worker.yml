@@ -34,4 +34,6 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy
           secrets: |
-            NTA_API_KEY=${{ secrets.NTA_API_KEY }}
+            NTA_API_KEY
+        env:
+          NTA_API_KEY: ${{ secrets.NTA_API_KEY }}
