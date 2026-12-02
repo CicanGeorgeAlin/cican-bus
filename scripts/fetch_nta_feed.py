@@ -149,6 +149,42 @@ def main():
     if not entities:
         raise RuntimeError("NTA TripUpdates returned zero entities; preserving the previous published snapshot.")
     realtime_trip_ids = [str((((e.get("trip_update") or e.get("tripUpdate") or {}).get("trip") or {}).get("trip_id") or "")) for e in entities]
+    # Diagnose whether unmatched Dublin Bus trip IDs still carry route IDs
+    # that identify a Dublin Bus route in the current static archive.
+    dublin_bus_route_ids = {
+        route_id for route_id, route_row in routes.items()
+        if is_dublin_bus(agencies.get(str(route_row.get("agency_id") or ""), {}).get("agency_name", ""))
+    }
+    realtime_route_counts = {}
+    realtime_dublin_route_samples = []
+    realtime_unmatched_samples = []
+    for entity in entities:
+        update = entity.get("trip_update") or entity.get("tripUpdate") or {}
+        trip = update.get("trip") or {}
+        route_id = str(trip.get("route_id") or trip.get("routeId") or "")
+        trip_id = str(trip.get("trip_id") or trip.get("tripId") or "")
+        if route_id:
+            realtime_route_counts[route_id] = realtime_route_counts.get(route_id, 0) + 1
+        if route_id in dublin_bus_route_ids and trip_id not in trips:
+            realtime_dublin_route_samples.append({
+                "trip_id": trip_id, "route_id": route_id,
+                "start_date": trip.get("start_date") or trip.get("startDate"),
+                "start_time": trip.get("start_time") or trip.get("startTime"),
+                "schedule_relationship": trip.get("schedule_relationship") or trip.get("scheduleRelationship"),
+            })
+        if len(realtime_unmatched_samples) < 12 and trip_id not in trips:
+            realtime_unmatched_samples.append({
+                "trip_id": trip_id, "route_id": route_id,
+                "start_date": trip.get("start_date") or trip.get("startDate"),
+                "start_time": trip.get("start_time") or trip.get("startTime"),
+            })
+    print("STATIC_DUBLIN_BUS_ROUTES " + json.dumps([
+        {"route_id": rid, "short_name": routes[rid].get("route_short_name"), "long_name": routes[rid].get("route_long_name")}
+        for rid in sorted(dublin_bus_route_ids)[:40]
+    ], ensure_ascii=False))
+    print("REALTIME_ROUTE_ID_SAMPLES " + json.dumps(sorted(realtime_route_counts.items(), key=lambda x: -x[1])[:40]))
+    print("REALTIME_DUBLIN_ROUTE_UNMATCHED_SAMPLES " + json.dumps(realtime_dublin_route_samples[:20], ensure_ascii=False))
+    print("REALTIME_UNMATCHED_TRIP_SAMPLES " + json.dumps(realtime_unmatched_samples, ensure_ascii=False))
     print("REALTIME_TRIP_ID_SAMPLES " + json.dumps(realtime_trip_ids[:20]))
     exact_matches = [trip_id for trip_id in realtime_trip_ids if trip_id in trips]
     print("REALTIME_TRIP_ID_MATCHES " + str(len(exact_matches)))
