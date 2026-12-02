@@ -54,3 +54,58 @@ body{background:#050505;color:#f4f4f4}
 footer{color:#79714a}
 @keyframes boardPulse{50%{opacity:.35;box-shadow:0 0 2px var(--board-yellow)}}
 @media(max-width:390px){.station-board{padding:13px 11px}.board-bottom{font-size:7px}.arrival-card{grid-template-columns:1fr auto}.arrival-time{font-size:22px}}
+
+
+/* CICAN BUS — full amber departure-board finish */
+:root{--text:#ffd400;--muted:#c7ad26;color-scheme:dark}
+html,body{background:#050500;color:#ffd400}
+body{background:radial-gradient(ellipse at 50% -15%,#292000 0%,#100e03 35%,#050500 75%)}
+.app-shell{color:#ffd400}
+.topbar{border-bottom-color:#4b3d00}
+.brand-mark{background:#080700;color:#ffd400;border:1px solid #ffd400;box-shadow:0 0 15px #ffd40022}
+.brand-copy strong,.brand-copy strong span{color:#ffd400}
+.brand-copy small{color:#b99d16}
+.icon-button{background:#111000;border-color:#665300;color:#ffd400}
+.station-board{background:linear-gradient(180deg,#100e02,#060600);border:2px solid #746000;box-shadow:inset 0 0 28px #ffd40008,0 12px 30px #000b}
+.board-brand,.board-live,.board-caption,.station-date,.board-bottom{color:#ffd400}
+.station-clock{color:#ffe45c;text-shadow:0 0 5px #ffd40088,0 0 22px #ffd40044}
+.board-divider{background:#796300}
+.search-card{background:#0d0b00;border-color:#746000;box-shadow:inset 0 0 24px #ffd40008}
+.search-card label,.search-message{color:#ffd400}
+.search-row input{background:#050500;border-color:#8a7100;color:#ffe45c;caret-color:#ffd400}
+.search-row input::placeholder,.help-text{color:#b79c27}
+.search-row button{background:#ffd400;color:#090800;box-shadow:0 0 16px #ffd40022}
+.search-row button:active{background:#fff0a0}
+.search-row input:focus{border-color:#ffe45c;box-shadow:0 0 0 3px #ffd40020}
+.search-results{background:#080700;border-color:#8a7100}
+.results-heading strong,.arrival-route,.arrival-time{color:#ffe04a}
+.results-heading small,.arrival-label,.arrival-status{color:#d7b800}
+.arrival-card{background:#100e00;border-color:#665400;box-shadow:inset 0 0 16px #ffd40008}
+.arrival-destination{color:#f3df86}
+.no-arrivals{color:#f4d94c}
+.section-heading h2{color:#ffd400}
+.section-heading .eyebrow,.section-count{color:#c6a51a}
+.empty-state{border:1px dashed #7b6500;background:#0b0900;color:#ffd400}
+.empty-state small{color:#b49a2d}
+.empty-icon{border-color:#b99a00;color:#ffd400}
+.favourite-item{background:#0d0b00;border:1px solid #665400;color:#ffd400}
+.favourite-item strong{color:#ffe15a}
+.favourite-item small{color:#c6ad49}
+.favourite-item button{border-color:#9a7e00;color:#ffd400}
+.info-panel{background:#0c0a00;border-color:#665400;color:#ffd400}
+.info-panel .eyebrow,.info-panel h2{color:#ffd400}
+.info-panel p:not(.eyebrow){color:#c9b34d}
+.info-panel a{color:#ffe45c;border-color:#c5a500}
+.panel-symbol{border-color:#a88c00;color:#ffd400}
+.bottom-nav{background:#080700f5;border-top:1px solid #6b5700}
+.nav-item{color:#a68d22}
+.nav-item.active,.nav-item:focus-visible{color:#ffe04a}
+.nav-item small{color:inherit}
+footer{color:#9e861b}
+.status-dot{background:#ffd400;box-shadow:0 0 10px #ffd400}
+@media(prefers-reduced-motion:no-preference){
+ .brand-mark{animation:amberGlow 3.5s ease-in-out infinite}
+ @keyframes amberGlow{0%,100%{box-shadow:0 0 8px #ffd40018}50%{box-shadow:0 0 22px #ffd40055}}
+ .arrival-card{animation:boardIn .25s ease-out}
+ @keyframes boardIn{from{opacity:.55;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+}
