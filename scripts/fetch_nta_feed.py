@@ -132,6 +132,7 @@ def main():
         route_id for route_id, route_row in routes.items()
         if is_dublin_bus(agencies.get(str(route_row.get("agency_id") or ""), {}).get("agency_name", ""))
     }
+    operator_dublin_trip_ids = set()  # Optional operator-specific diagnostic archive is deliberately not fetched.
     realtime_route_counts = {}
     realtime_dublin_route_samples = []
     realtime_unmatched_samples = []
