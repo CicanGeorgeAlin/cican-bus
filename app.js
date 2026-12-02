@@ -1,7 +1,7 @@
 (() => {
 const input=document.getElementById('stopInput'),button=document.getElementById('searchButton'),message=document.getElementById('searchMessage'),results=document.getElementById('searchResults'),list=document.getElementById('favourites'),count=document.getElementById('favouriteCount'),install=document.getElementById('installButton'),KEY='cican-bus-favourite-stops-v1';
 let installPrompt=null, arrivalsData=null, selectedStop=null, selectedRoute=null, searchMode='stop';
-let vehicleMap=null, vehicleLayer=null, stopLayer=null, liveVehicleFeed=null, liveTripFeed=null, renderedStopIndex=null;
+let vehicleMap=null, vehicleLayer=null, stopLayer=null, liveVehicleFeed=null, liveTripFeed=null, renderedStopIndex=null, liveArrivalOverlay=new Map();
 function initVehicleMap(){if(vehicleMap||!window.L)return;const node=document.getElementById('busMap');if(!node)return;vehicleMap=L.map(node,{zoomControl:true}).setView([53.3498,-6.2603],12);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(vehicleMap);vehicleLayer=L.layerGroup().addTo(vehicleMap);stopLayer=L.layerGroup().addTo(vehicleMap);vehicleMap.options.renderer=L.canvas();setTimeout(()=>vehicleMap.invalidateSize(),250)}
 function renderStopMarkers(){
  if(!vehicleMap||!stopLayer||!arrivalsData?.stopsByCode)return;
@@ -19,7 +19,35 @@ function renderStopMarkers(){
 }
 function vehicleEntries(payload){const entities=payload?.data?.entity||[];const now=Math.floor(Date.now()/1000);return entities.map(e=>e.vehicle||e.vehicle_position||e.vehiclePosition).filter(v=>v&&v.position&&Number.isFinite(Number(v.position.latitude))&&Number.isFinite(Number(v.position.longitude))).map(v=>({id:v.vehicle?.id||v.vehicle?.label||v.vehicle?.license_plate||'Vehicle',route:v.trip?.route_id||'Route unavailable',lat:Number(v.position.latitude),lon:Number(v.position.longitude),bearing:Number(v.position.bearing),speed:Number(v.position.speed),timestamp:Number(v.timestamp)||0})).filter(v=>v.lat>=-90&&v.lat<=90&&v.lon>=-180&&v.lon<=180&&v.timestamp>0&&now-v.timestamp<=300&&now-v.timestamp>=-60);}
 function renderVehicleMap(payload){initVehicleMap();if(!vehicleMap||!vehicleLayer)return;renderStopMarkers();vehicleLayer.clearLayers();const vehicles=vehicleEntries(payload);vehicles.forEach(v=>{const marker=L.marker([v.lat,v.lon],{icon:L.divIcon({className:'',html:'<div class="vehicle-marker"></div>',iconSize:[18,18],iconAnchor:[9,9]})});const details='<strong>Vehicle '+String(v.id).replace(/[&<>"']/g,'')+'</strong><br>Route: '+String(v.route).replace(/[&<>"']/g,'')+(Number.isFinite(v.bearing)?'<br>Heading: '+Math.round(v.bearing)+'°':'');marker.bindPopup(details);vehicleLayer.addLayer(marker)});const status=document.getElementById('vehicleFeedStatus'),caption=document.getElementById('vehicleMapCaption');if(status)status.textContent=vehicles.length+' LIVE GPS POSITIONS';if(caption)caption.textContent=vehicles.length?('Yellow dots: official Dublin Bus stops. Bus markers: '+vehicles.length+' NTA GPS positions reported within five minutes. The vehicle feed is NTA-wide; Dublin Bus operator identity is not verified for every vehicle. Feed snapshot: '+new Date(payload.fetchedAt).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'.'):'Yellow dots show official Dublin Bus stops. No vehicle GPS positions newer than five minutes are currently available; no bus locations are guessed.';}
-async function loadSecureGateway(){const base=String(window.CICAN_BUS_API_BASE||'').replace(/\/$/,'');const status=document.getElementById('vehicleFeedStatus');if(!base){if(status)status.textContent='SETUP REQUIRED';return false;}try{const [vehicles,tripUpdates]=await Promise.all([fetch(base+'/api/vehicles',{cache:'no-store'}),fetch(base+'/api/trip-updates',{cache:'no-store'})]);if(!vehicles.ok||!tripUpdates.ok)throw new Error('Gateway HTTP '+vehicles.status+'/'+tripUpdates.status);liveVehicleFeed=await vehicles.json();liveTripFeed=await tripUpdates.json();renderVehicleMap(liveVehicleFeed);return true;}catch(error){if(status)status.textContent='FEED ERROR';const caption=document.getElementById('vehicleMapCaption');if(caption)caption.textContent='The secure NTA connection could not be reached. Check Worker deployment and API configuration.';console.warn('CICAN BUS secure gateway:',error);return false;}}
+function rebuildLiveArrivalOverlay(){
+ liveArrivalOverlay=new Map();const fetched=Date.parse(liveTripFeed?.fetchedAt||'');
+ if(!Number.isFinite(fetched)||Date.now()-fetched>150000||Date.now()<fetched-60000)return;
+ const entities=liveTripFeed?.data?.entity||[];
+ const baseByTripStop=new Map();
+ Object.values(arrivalsData?.arrivalsByStop||{}).forEach(items=>(items||[]).forEach(item=>{
+  const key=String(item.tripId||'')+'|'+String(item.stopId||'');if(item.tripId&&item.stopId&&!baseByTripStop.has(key))baseByTripStop.set(key,item);
+ }));
+ entities.forEach(entity=>{
+  const update=entity.trip_update||entity.tripUpdate||{};const trip=update.trip||{};
+  const tripId=String(trip.trip_id||trip.tripId||'');if(!tripId)return;
+  const updates=update.stop_time_update||update.stopTimeUpdate||[];
+  updates.forEach(stopUpdate=>{
+   const stopId=String(stopUpdate.stop_id||stopUpdate.stopId||'');if(!stopId)return;
+   const base=baseByTripStop.get(tripId+'|'+stopId);if(!base)return;
+   const arrival=stopUpdate.arrival||{},departure=stopUpdate.departure||{};
+   const absolute=arrival.time??departure.time;let epoch=Number(absolute);
+   if(!Number.isFinite(epoch)||epoch<=0){
+    const delay=arrival.delay??departure.delay;
+    if(delay===undefined||delay===null||!Number.isFinite(Number(delay)))return;
+    const previousDelay=Number(base.delaySeconds)||0;epoch=Number(base.arrivalEpoch)+(Number(delay)-previousDelay);
+   }
+   if(epoch<Date.now()/1000-60||epoch>Date.now()/1000+4*3600)return;
+   liveArrivalOverlay.set(tripId+'|'+stopId,{arrivalEpoch:epoch,delaySeconds:(arrival.delay??departure.delay??base.delaySeconds),live:true});
+  });
+ });
+}
+function arrivalWithLiveUpdate(item){const live=liveArrivalOverlay.get(String(item.tripId||'')+'|'+String(item.stopId||''));return live?{...item,...live}:item;}
+async function loadSecureGateway(){const base=String(window.CICAN_BUS_API_BASE||'').replace(/\/$/,'');const status=document.getElementById('vehicleFeedStatus');if(!base){if(status)status.textContent='SETUP REQUIRED';return false;}try{const [vehicles,tripUpdates]=await Promise.all([fetch(base+'/api/vehicles',{cache:'no-store'}),fetch(base+'/api/trip-updates',{cache:'no-store'})]);if(!vehicles.ok||!tripUpdates.ok)throw new Error('Gateway HTTP '+vehicles.status+'/'+tripUpdates.status);liveVehicleFeed=await vehicles.json();liveTripFeed=await tripUpdates.json();rebuildLiveArrivalOverlay();renderVehicleMap(liveVehicleFeed);return true;}catch(error){if(status)status.textContent='FEED ERROR';const caption=document.getElementById('vehicleMapCaption');if(caption)caption.textContent='The secure NTA connection could not be reached. Check Worker deployment and API configuration.';console.warn('CICAN BUS secure gateway:',error);return false;}}
 
 function read(){try{const x=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(x)?x.filter(v=>v&&typeof v.stop==='string'):[]}catch{return[]}}
 function feedIsFresh(){if(!arrivalsData?.fetchedAt)return false;const age=Date.now()-Date.parse(arrivalsData.fetchedAt);return Number.isFinite(age)&&age>=0&&age<7*60*1000}
@@ -49,7 +77,7 @@ function showResults(stop,known,values){
  const title=document.createElement('strong');title.textContent='STOP '+stop+' · '+known.name;
  const fetched=Date.parse(arrivalsData.fetchedAt);
  const age=Math.max(0,Math.floor((Date.now()-fetched)/60000));
- const stamp=document.createElement('small');stamp.textContent='NTA UPDATE '+fmtTime(fetched/1000)+' · '+(age===0?'JUST NOW':age+' MIN AGO');
+ const stamp=document.createElement('small');stamp.textContent='NTA UPDATE '+fmtTime(fetched/1000)+' · '+(age===0?'JUST NOW':age+' MIN AGO')+(liveArrivalOverlay.size?' · '+liveArrivalOverlay.size+' LIVE PREDICTION UPDATES':'');
  heading.append(title,stamp);results.append(heading);
  if(values.length){const note=document.createElement('p');note.className='arrival-label';note.textContent='EXPECTED ARRIVAL · IRISH LOCAL TIME';results.append(note,makeArrivalCard(values))}
  else{
@@ -61,7 +89,7 @@ function showResults(stop,known,values){
   results.append(none);
  }
 }
-function getValues(stop){return (arrivalsData?.arrivalsByStop?.[stop]||[]).filter(v=>Number(v.arrivalEpoch)>Date.now()/1000).sort((a,b)=>a.arrivalEpoch-b.arrivalEpoch)}
+function getValues(stop){return (arrivalsData?.arrivalsByStop?.[stop]||[]).map(arrivalWithLiveUpdate).filter(v=>Number(v.arrivalEpoch)>Date.now()/1000).sort((a,b)=>a.arrivalEpoch-b.arrivalEpoch)}
 function render(){
  const saved=read();count.textContent=saved.length+' SAVED';
  if(!saved.length){list.className='empty-state';list.innerHTML='<span class="empty-icon" aria-hidden="true">＋</span><p>Your favourite stops will appear here.</p><small>Save a stop for quicker access next time.</small>';return}
@@ -80,7 +108,7 @@ function render(){
 function routeValues(route){
  const seen=new Set(),values=[];
  const uniqueStops=[],seenStops=new Set();Object.values(arrivalsData?.stopsByCode||{}).forEach(stop=>{if(stop?.stopId&&!seenStops.has(stop.stopId)){seenStops.add(stop.stopId);uniqueStops.push(stop)}});
- uniqueStops.forEach(stop=>(arrivalsData?.arrivalsByStop?.[stop.stopId]||[]).forEach(bus=>{
+ uniqueStops.forEach(stop=>(arrivalsData?.arrivalsByStop?.[stop.stopId]||[]).map(arrivalWithLiveUpdate).forEach(bus=>{
   if(String(bus.route||'').trim().toUpperCase()!==route||Number(bus.arrivalEpoch)<=Date.now()/1000)return;
   const key=bus.tripId+'|'+bus.stopId+'|'+bus.arrivalEpoch;if(seen.has(key))return;seen.add(key);
   values.push({...bus,stopNumber:stop.stopCode||stop.stopId,stopName:stop.name||bus.stopName||'Stop'});
@@ -90,7 +118,7 @@ function routeValues(route){
 function showRouteResults(route,values){
  results.replaceChildren();results.hidden=false;const heading=document.createElement('div');heading.className='results-heading';
  const title=document.createElement('strong');title.textContent='ROUTE '+route;const stamp=document.createElement('small');
- stamp.textContent=values.length?values.length+' UPCOMING STOP PREDICTIONS · NTA UPDATE '+fmtTime(Date.parse(arrivalsData.fetchedAt)/1000):'NTA UPDATE '+fmtTime(Date.parse(arrivalsData.fetchedAt)/1000);heading.append(title,stamp);results.append(heading);
+ stamp.textContent=(values.length?values.length+' UPCOMING STOP PREDICTIONS · ':'')+'NTA UPDATE '+fmtTime(Date.parse(arrivalsData.fetchedAt)/1000)+(liveArrivalOverlay.size?' · '+liveArrivalOverlay.size+' LIVE UPDATES':'');heading.append(title,stamp);results.append(heading);
  if(!values.length){const none=document.createElement('p');none.className='no-arrivals';none.textContent='No upcoming live predictions for route '+route+' are currently listed. Try again after the next NTA update.';results.append(none);return;}
  const label=document.createElement('p');label.className='arrival-label';label.textContent='NEXT PREDICTED DEPARTURES BY STOP · IRISH LOCAL TIME';results.append(label);
  const wrap=document.createElement('div');wrap.className='arrival-list';values.slice(0,20).forEach(bus=>{
