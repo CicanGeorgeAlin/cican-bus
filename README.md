@@ -1,61 +1,78 @@
 # CICAN BUS
 
-Mobile-first Dublin bus arrival companion. Static website hosting uses GitHub Pages; the secure read-only NTA realtime gateway uses a Cloudflare Worker Free deployment. The project is designed to avoid paid infrastructure.
+**Created by CICAN GEORGE ALIN · Dublin, Ireland**
 
-## Data architecture
+A map-first Dublin Bus tracker built around the interactive map architecture used by CICAN Dublin. The application is focused exclusively on Dublin Bus vehicles, official bus stops, routes and NTA timetable/arrival information.
+
+**Live website:** https://cicangeorgealin.github.io/cican-bus/
+
+## Map application
+
+The map uses MapLibre GL JS and the same OpenFreeMap Liberty style used by the CICAN Dublin interactive map. The map is the main application surface, with a compact search overlay and a small saved-stops panel.
+
+- The full Dublin map opens first; the interface is designed around the map rather than a long page.
+- All valid official Dublin Bus stop coordinates from the published stop index are loaded into a clustered GeoJSON source. Clusters expand as the user zooms in.
+- Individual stop markers are highlighted in yellow. Selecting a stop opens its stop number, name and available arrival predictions.
+- Recent verified Dublin Bus vehicle positions are loaded into a separate GeoJSON source. Vehicle direction is shown using the reported bearing.
+- Selecting a bus shows its vehicle identifier, route and GPS report time.
+- The city movement counter is calculated from verified vehicle records whose reported speed is greater than 0.5 m/s. The accompanying GPS count shows how many recent verified positions are available in the feed.
+- The map keeps a bounded number of bus features in the visible area to protect mobile performance.
+- Device location is optional and is displayed locally on the device only.
+
+The visual direction intentionally follows CICAN Dublin: dark, restrained map styling, minimal overlays, a floating search interface and an information panel that appears when needed. CICAN BUS replaces heritage/archive content with bus stops, bus routes, vehicles and timetables.
+
+## Data architecture — retained
+
+The map redesign does not replace the existing timetable or NTA data pipeline.
+
 - Official NTA GTFS-Realtime v2 TripUpdates endpoint: https://api.nationaltransport.ie/gtfsr/v2/TripUpdates?format=json
+- Official NTA Vehicles feed: https://api.nationaltransport.ie/gtfsr/v2/Vehicles?format=json
 - Official NTA static GTFS archive: https://www.transportforireland.ie/transitData/Data/GTFS_Realtime.zip
 - GitHub Actions fetches and matches realtime trip updates against static GTFS stops, trips and routes.
-- The published stop directory and arrival predictions are restricted to trips explicitly assigned to Bus Átha Cliath – Dublin Bus in static GTFS. Other operators and trips without a verifiable static match are excluded.
-- The generated `data/arrivals.json` is published with GitHub Pages. The frontend searches this index by the printed stop number.
-- Scheduled refresh is every five minutes. This is a snapshot, not second-by-second live data. GitHub scheduled runs may be delayed.
+- Published stop and arrival data is restricted to trips explicitly assigned to Bus Átha Cliath – Dublin Bus in static GTFS. Other operators and trips without a verifiable static match are excluded.
+- `data/arrivals.json` contains the official stop directory and stop-indexed arrival predictions.
+- `data/vehicles.json` contains recent vehicle positions whose route IDs match the verified Dublin Bus route allowlist.
+- The frontend reads both snapshots from the same GitHub Pages origin. The NTA subscription key is never sent to the browser.
 
-## Required secret
+The scheduled refresh is every five minutes. The browser checks the published snapshots periodically, but this is not guaranteed second-by-second tracking. GitHub scheduled runs may be delayed. Bus GPS availability and movement detail depend on what the official NTA Vehicles feed supplies.
+
+## Selecting a stop and viewing its timetable
+
+A user can select a stop directly on the map or search by the printed stop number. The same arrival data and prediction logic remain in place. The selected stop opens its timetable information without navigating away from the map.
+
+Route search remains available. It shows upcoming predicted stop arrivals from the same verified arrival index.
+
+## Vehicle positions and future Dublin Bus GPS access
+
+The current vehicle layer uses the official NTA Vehicles feed and filters positions against the Dublin Bus route-ID allowlist. It does not invent or interpolate bus positions.
+
+If Dublin Bus supplies an additional authorised real-time GPS feed or API access in response to the project enquiry, it can be integrated as a separate verified source. The map's vehicle source is deliberately separated from the stop and timetable sources so that an approved feed can be added without rebuilding the application.
+
+A successful feed refresh does not prove that every bus is represented. A missing marker can mean the vehicle is not included in the feed, the position is stale, or its route cannot be verified.
+
+## Required GitHub Actions secret
+
 Repository Settings → Secrets and variables → Actions:
+
 - `NTA_API_KEY`: one NTA-issued subscription token.
 
-The fetcher sends the token in the Azure API Management `Ocp-Apim-Subscription-Key` header and also supplies the legacy `x-api-key` header for compatibility. The key is never written to the public data file or browser code.
+The fetcher sends the token in the Azure API Management `Ocp-Apim-Subscription-Key` header and also supplies the legacy `x-api-key` header for compatibility. The key is never written to a public data file or browser code.
 
 ## NTA usage limits
-NTA's published fair usage policy states each issued token is restricted to one GTFS-Realtime API request every 60 seconds. The five-minute workflow cadence stays below that request frequency. Do not manually spam the workflow.
 
-## Important
-The app displays only realtime stop updates present in the official feed for verified Dublin Bus trips. No result can mean the stop has no active realtime prediction in the feed, or that the static GTFS identifiers need checking. Regional operators and unknown/unmatched trips are not presented as Dublin Bus. The app does not invent scheduled times or arrival estimates.
+NTA's published fair usage policy states each issued token is restricted to one GTFS-Realtime API request every 60 seconds. The workflow waits at least 65 seconds between TripUpdates and Vehicles requests. The five-minute workflow cadence stays below that request frequency. Do not manually spam the workflow.
 
+## Hosting and cost
 
-## Secure realtime gateway (Cloudflare Workers Free)
+- Static website hosting: GitHub Pages.
+- Data refresh and publishing: GitHub Actions.
+- Map renderer: MapLibre GL JS.
+- Map style/tiles: OpenFreeMap Liberty style.
+- No paid server is required by the website runtime.
+- Cloudflare Worker files remain in the repository as legacy optional infrastructure and are not required by the current website.
 
-The website now has a Leaflet vehicle map and a secure gateway client. The gateway source is in `worker/index.js`; it proxies only the allow-listed NTA v2 `Vehicles` and `TripUpdates` feeds. The NTA subscription key is read from the Cloudflare Worker secret `NTA_API_KEY` and is never sent to the browser. The gateway caches each upstream feed for 60 seconds to respect NTA fair-use limits; the website may poll the gateway more frequently but receives the cached snapshot until it expires.
+## Verification notes — 2 December 2026
 
-### One-time Cloudflare setup
-1. Create/sign in to a Cloudflare account and stay on the Workers Free plan. Current published Free limits include 100,000 Worker requests/day and 10 ms CPU per request; usage is subject to Cloudflare's terms and can change.
-2. In Cloudflare, create an API token with Account / Workers Scripts / Edit permission and the account read permission required by Wrangler. Do not use a Global API Key.
-3. In the GitHub repository, add Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` under Settings → Secrets and variables → Actions.
-4. Deploy the Worker by running the **Deploy CICAN BUS Cloudflare Worker** workflow (Actions → select workflow → Run workflow), or push a change under `worker/`.
-5. The deployment workflow transfers the existing GitHub Actions secret `NTA_API_KEY` into Cloudflare as an encrypted Worker secret. The key is not printed or embedded in the site. If that GitHub secret is absent, add it under Settings → Secrets and variables → Actions first.
-6. Copy the Worker `workers.dev` URL shown in Cloudflare. Set that URL as the value of `window.CICAN_BUS_API_BASE` in `api-config.js`, keeping the quotes, then commit the file.
-7. Test `<worker-url>/health`. It should return `ok: true` and `configured: true`. Then test `/api/vehicles` and `/api/trip-updates` from the CICAN BUS website.
+The latest verified vehicle snapshot previously published 826 recent Dublin Bus GPS positions and rejected 715 stale or unverified records. The corresponding arrival snapshot contained 4,339 official stops and 19,192 arrival predictions. These figures are historical snapshot counts, not guaranteed live counts.
 
-### Current implementation boundaries
-- The Worker currently exposes the official NTA v2 vehicle-position and trip-update feeds. It does not fabricate vehicle locations or arrivals.
-- The map plots only recent GPS positions whose GTFS route ID matches the verified Dublin Bus route-ID allowlist published from the static GTFS archive. Positions without a verifiable Dublin Bus route ID are hidden. The allowlist is refreshed with the official stop-index snapshot.
-- The existing arrival board still uses the verified, stop-indexed GitHub snapshot. The live TripUpdates feed is connected and retrieved by the website, but live stop-by-stop prediction reconciliation against static GTFS is a follow-on step before replacing the existing arrival source.
-- Vehicle data can be absent, delayed or unavailable at source. A map with no markers is not proof that no buses are operating.
-- The public Worker is read-only and CORS-restricted to the GitHub Pages origin. CORS is not authentication; the endpoints contain public transport data, not secrets. Keep the NTA key only in Worker Secrets.
-- No Cloudflare account, token, NTA secret or Worker deployment can be created from this repository connection. The account-owner setup steps above are required before the live gateway can connect.
-
-
-## Verification status (2 December 2026)
-
-- The GitHub Pages performance update deployed successfully at commit `e24a970`; the project owner confirmed that the site no longer freezes their Pixel 6 during normal use.
-- The latest inspected `data/arrivals.json` snapshot was fetched at `2026-12-02T05:54:08Z`. It contained 4,339 unique Dublin Bus stops, 16,736 arrival predictions, 600 matched trips, 518 unmatched trips and 1,118 NTA realtime entities.
-- The published snapshot is restricted to Bus Átha Cliath – Dublin Bus. Arrival predictions are derived from matched NTA TripUpdates and the static timetable; stale or unmatched predictions are not invented.
-- The frontend now filters vehicle positions against the verified Dublin Bus route-ID allowlist published with the next successful snapshot. Until that refreshed snapshot is available, unverified vehicle markers are deliberately hidden.
-- A successful GitHub Pages build confirms deployment, not the physical accuracy of GPS positions. Live GPS availability and movement still depend on the NTA VehiclePositions feed and require ongoing field/device verification.
-
-
-## GitHub Pages vehicle-position publishing (December 2026)
-
-The live map no longer needs the Cloudflare Worker at runtime. The existing GitHub Actions refresh job now fetches the official NTA TripUpdates feed, waits at least 65 seconds, then fetches the official NTA Vehicles feed using the repository-only `NTA_API_KEY` secret. The wait keeps the two realtime requests outside the NTA one-request-per-minute token limit. It writes a compact `data/vehicles.json` snapshot containing only recent positions with route IDs verified against the Dublin Bus static GTFS operator allowlist. The browser reads that public snapshot from the same GitHub Pages origin; no NTA key is sent to the browser.
-
-Vehicle snapshot freshness is checked before any marker is drawn. If the vehicle feed fails, the previous vehicle snapshot is preserved and the valid arrivals snapshot can still publish. GitHub Actions scheduled runs can be delayed, so this provides periodically refreshed GPS positions, not guaranteed second-by-second tracking. Cloudflare files remain in the repository as a legacy optional gateway, but are no longer required by the website.
+The previous Leaflet map has been replaced by the MapLibre map architecture used in CICAN Dublin. The current deployment must be checked on a real mobile device after publication; repository and Pages build checks do not replace a real Pixel 6 interaction/performance test.
