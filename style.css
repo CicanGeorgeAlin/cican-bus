@@ -121,3 +121,6 @@ footer{color:#9e861b}
 @media(max-width:600px){.app-shell{padding-left:14px;padding-right:14px}.station-board{margin-top:14px}.live-map-panel{margin-left:0;margin-right:0}#busMap{height:58vh;min-height:420px;max-height:560px}}
 
 .search-modes{display:flex;gap:7px;margin:-3px 0 12px}.mode-button{flex:1;min-height:36px;border:1px solid #746000;border-radius:4px;background:#090800;color:#c6ad49;font-size:10px;font-weight:800;letter-spacing:.14em}.mode-button.active{background:#ffd400;color:#090800;border-color:#ffd400;box-shadow:0 0 12px #ffd40020}.route-result-card{min-height:82px}.route-result-card .arrival-main{gap:5px}.route-result-card .arrival-route{font-size:15px}.route-result-card .arrival-time{font-size:23px}
+
+/* Map legend and dense official stop markers */
+.map-legend{display:flex;flex-wrap:wrap;gap:14px;margin:0 0 10px;color:#d9c35a;font-size:11px}.map-legend span{display:inline-flex;align-items:center;gap:7px}.map-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ffd400;border:1px solid #fff1a3}.map-legend i.bus-key{background:#fff;border:3px solid #ffd400;width:13px;height:13px}
