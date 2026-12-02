@@ -52,10 +52,16 @@ jobs:
           # Preserve the snapshot produced by this run, then rebase the publish
           # operation onto the latest main without merging stale JSON files.
           cp data/arrivals.json "$RUNNER_TEMP/arrivals.json"
+          if [ -f data/vehicles.json ]; then
+            cp data/vehicles.json "$RUNNER_TEMP/vehicles.json"
+          else
+            printf '%s\n' '{"source":"National Transport Authority","feed":"Vehicles","fetchedAt":null,"vehicleCount":0,"vehicles":[]}' > "$RUNNER_TEMP/vehicles.json"
+          fi
           git fetch origin main
           git reset --hard origin/main
           cp "$RUNNER_TEMP/arrivals.json" data/arrivals.json
-          git add data/arrivals.json
+          cp "$RUNNER_TEMP/vehicles.json" data/vehicles.json
+          git add data/arrivals.json data/vehicles.json
           if git diff --cached --quiet; then
             echo "Arrival snapshot unchanged."
           else
