@@ -20,6 +20,7 @@ DATA = Path("data")
 STATIC_ZIP = DATA / "gtfs-static.zip"
 OUTPUT = DATA / "arrivals.json"
 LOCAL_TZ = ZoneInfo("Europe/Dublin")
+VEHICLE_POSITION_MAX_AGE_SECONDS = 300
 
 def download(url, headers=None, timeout=60, retries=4):
     """Fetch official feeds with bounded backoff for temporary NTA rate limits."""
@@ -533,7 +534,7 @@ def main():
             if not (51.2 <= latitude <= 55.8 and -11.2 <= longitude <= -5.2):
                 rejected_vehicle_count += 1
                 continue
-            if not timestamp or vehicle_now - timestamp > 300 or timestamp - vehicle_now > 60:
+            if not timestamp or vehicle_now - timestamp > VEHICLE_POSITION_MAX_AGE_SECONDS or timestamp - vehicle_now > 60:
                 rejected_vehicle_count += 1
                 continue
             descriptor = vehicle.get("vehicle") or {}
