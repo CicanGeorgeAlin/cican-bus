@@ -32,7 +32,7 @@ The website now has a Leaflet vehicle map and a secure gateway client. The gatew
 2. In Cloudflare, create an API token with Account / Workers Scripts / Edit permission and the account read permission required by Wrangler. Do not use a Global API Key.
 3. In the GitHub repository, add Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` under Settings → Secrets and variables → Actions.
 4. Deploy the Worker by running the **Deploy CICAN BUS Cloudflare Worker** workflow (Actions → select workflow → Run workflow), or push a change under `worker/`.
-5. In Cloudflare → Workers & Pages → `cican-bus-api` → Settings → Variables and Secrets, add `NTA_API_KEY` as an encrypted secret using the subscription key from the NTA developer portal. Save and redeploy if prompted.
+5. The deployment workflow transfers the existing GitHub Actions secret `NTA_API_KEY` into Cloudflare as an encrypted Worker secret. The key is not printed or embedded in the site. If that GitHub secret is absent, add it under Settings → Secrets and variables → Actions first.
 6. Copy the Worker `workers.dev` URL shown in Cloudflare. Set that URL as the value of `window.CICAN_BUS_API_BASE` in `api-config.js`, keeping the quotes, then commit the file.
 7. Test `<worker-url>/health`. It should return `ok: true` and `configured: true`. Then test `/api/vehicles` and `/api/trip-updates` from the CICAN BUS website.
 
