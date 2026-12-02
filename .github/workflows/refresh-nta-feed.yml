@@ -6,7 +6,9 @@ on:
       - '.github/workflows/refresh-nta-feed.yml'
       - 'scripts/fetch_nta_feed.py'
   schedule:
-    - cron: "2-59/5 * * * *"
+    # GitHub Actions supports a minimum five-minute schedule interval.
+    # Keep one predictable UTC cadence for the public snapshot publisher.
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -43,6 +45,46 @@ jobs:
           REFRESH_STATIC_GTFS: ${{ steps.gtfs-cache.outputs.cache-hit != 'true' }}
         run: python3 scripts/fetch_nta_feed.py
 
+      - name: Validate snapshot freshness and Dublin Bus scope
+        run: |
+          python3 - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          now = datetime.now(timezone.utc)
+          arrivals = json.loads(Path("data/arrivals.json").read_text())
+          fetched = datetime.fromisoformat(arrivals["fetchedAt"].replace("Z", "+00:00"))
+          age = (now - fetched).total_seconds()
+          if age < -60 or age > 600:
+              raise SystemExit(f"Arrival snapshot is not fresh: {age:.0f}s old")
+          if arrivals.get("matchedTripCount", 0) <= 0:
+              raise SystemExit("No verified Dublin Bus trips matched; refusing to publish")
+          if arrivals.get("operatorScope") != "Bus Átha Cliath – Dublin Bus only":
+              raise SystemExit("Unexpected operator scope; refusing to publish")
+          if not isinstance(arrivals.get("arrivalsByStop"), dict):
+              raise SystemExit("Missing stop-indexed arrival data")
+          print(
+              f"Validated Dublin Bus arrivals: age={age:.0f}s, "
+              f"matchedTrips={arrivals['matchedTripCount']}, "
+              f"predictions={arrivals.get('arrivalCount', 0)}, "
+              f"stops={arrivals.get('stopCount', 0)}"
+          )
+
+          vehicles_path = Path("data/vehicles.json")
+          if vehicles_path.exists():
+              vehicles = json.loads(vehicles_path.read_text())
+              stamp = vehicles.get("fetchedAt")
+              if stamp:
+                  vehicle_age = (now - datetime.fromisoformat(stamp.replace("Z", "+00:00"))).total_seconds()
+                  print(
+                      f"Vehicle snapshot diagnostic: age={vehicle_age:.0f}s, "
+                      f"positions={vehicles.get('vehicleCount', 0)}"
+                  )
+                  if vehicle_age < -60:
+                      raise SystemExit("Vehicle snapshot timestamp is unexpectedly in the future")
+          PY
+
       - name: Publish stop-indexed arrivals to GitHub Pages
         run: |
           set -euo pipefail
@@ -55,7 +97,7 @@ jobs:
           if [ -f data/vehicles.json ]; then
             cp data/vehicles.json "$RUNNER_TEMP/vehicles.json"
           else
-            printf '%s\n' '{"source":"National Transport Authority","feed":"Vehicles","fetchedAt":null,"vehicleCount":0,"vehicles":[]}' > "$RUNNER_TEMP/vehicles.json"
+            printf '%s\\n' '{"source":"National Transport Authority","feed":"Vehicles","fetchedAt":null,"vehicleCount":0,"vehicles":[]}' > "$RUNNER_TEMP/vehicles.json"
           fi
           git fetch origin main
           git reset --hard origin/main
@@ -63,8 +105,8 @@ jobs:
           cp "$RUNNER_TEMP/vehicles.json" data/vehicles.json
           git add data/arrivals.json data/vehicles.json
           if git diff --cached --quiet; then
-            echo "Arrival snapshot unchanged."
+            echo "Realtime snapshot unchanged."
           else
-            git commit -m "Refresh NTA bus arrivals"
+            git commit -m "Refresh NTA bus realtime snapshots"
             git push origin HEAD:main
           fi
