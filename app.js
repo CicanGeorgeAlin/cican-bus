@@ -61,8 +61,9 @@ function renderVehicleMap(payload){
  });
  vehicleMarkers.forEach((marker,id)=>{if(!seen.has(id)){vehicleLayer.removeLayer(marker);vehicleMarkers.delete(id);}});
  const status=document.getElementById('vehicleFeedStatus'),caption=document.getElementById('vehicleMapCaption');
+ if(!arrivalsData?.dublinBusRouteIds?.length){if(status)status.textContent='VERIFYING ROUTES';if(caption)caption.textContent='Waiting for the refreshed official stop index to verify Dublin Bus route IDs. Unverified vehicles are hidden.';return;}
  if(status)status.textContent=shown+' VEHICLES IN VIEW';
- if(caption)caption.textContent=vehicles.length?('Yellow dots: official stops. Triangles: recent NTA GPS positions. Showing '+shown+' vehicles in this map area; up to 120 are drawn at once to protect mobile performance. GPS snapshot: '+new Date(payload.fetchedAt).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'.'):'Yellow dots show official stops. No recent vehicle GPS positions are currently available; no locations are guessed.';
+ if(caption)caption.textContent=vehicles.length?('Yellow dots: official stops. Triangles: verified Dublin Bus GPS positions. Showing '+shown+' vehicles in this map area; up to 120 are drawn at once to protect mobile performance. GPS snapshot: '+new Date(payload.fetchedAt).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'.'):'Yellow dots show official stops. No recent verified Dublin Bus GPS positions are currently available; no locations are guessed.';
 }
 function rebuildLiveArrivalOverlay(){
  liveArrivalOverlay=new Map();const fetched=Date.parse(liveTripFeed?.fetchedAt||'');
