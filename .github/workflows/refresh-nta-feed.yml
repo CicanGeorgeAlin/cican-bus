@@ -80,8 +80,19 @@ jobs:
           timetable = json.loads(timetable_path.read_text())
           if timetable.get("operatorScope") != "Bus Átha Cliath – Dublin Bus only":
               raise SystemExit("Unexpected timetable operator scope; refusing to publish")
-          if not isinstance(timetable.get("timetablesByStop"), dict) or timetable.get("departureCount", 0) <= 0:
-              raise SystemExit("Full-day timetable is empty or invalid; refusing to publish")
+          chunks = timetable.get("chunks", [])
+          chunk_dir = Path("data/timetables")
+          if not isinstance(chunks, list) or not chunks or timetable.get("departureCount", 0) <= 0:
+              raise SystemExit("Full-day timetable chunks are missing or invalid; refusing to publish")
+          if not isinstance(timetable.get("chunkByStop"), dict):
+              raise SystemExit("Full-day timetable stop index is missing; refusing to publish")
+          for chunk_name in chunks:
+              chunk_path = chunk_dir / chunk_name
+              if not chunk_path.is_file() or chunk_path.stat().st_size > 20_000_000:
+                  raise SystemExit(f"Timetable chunk missing or too large: {chunk_name}")
+              chunk_data = json.loads(chunk_path.read_text())
+              if not isinstance(chunk_data.get("timetablesByStop"), dict):
+                  raise SystemExit(f"Invalid timetable chunk: {chunk_name}")
           print(
               f"Validated full-day timetable: serviceDate={timetable.get('serviceDate')}, "
               f"departures={timetable.get('departureCount')}, "
@@ -112,6 +123,7 @@ jobs:
           # operation onto the latest main without merging stale JSON files.
           cp data/arrivals.json "$RUNNER_TEMP/arrivals.json"
           cp data/timetables.json "$RUNNER_TEMP/timetables.json"
+          cp -R data/timetables "$RUNNER_TEMP/timetables"
           if [ -f data/vehicles.json ]; then
             cp data/vehicles.json "$RUNNER_TEMP/vehicles.json"
           else
@@ -121,8 +133,10 @@ jobs:
           git reset --hard origin/main
           cp "$RUNNER_TEMP/arrivals.json" data/arrivals.json
           cp "$RUNNER_TEMP/timetables.json" data/timetables.json
+          rm -rf data/timetables
+          cp -R "$RUNNER_TEMP/timetables" data/timetables
           cp "$RUNNER_TEMP/vehicles.json" data/vehicles.json
-          git add data/arrivals.json data/vehicles.json data/timetables.json
+          git add data/arrivals.json data/vehicles.json data/timetables.json data/timetables/
           if git diff --cached --quiet; then
             echo "Realtime snapshot unchanged."
           else
