@@ -4,7 +4,7 @@ let installPrompt=null, arrivalsData=null, selectedStop=null;
 function read(){try{const x=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(x)?x.filter(v=>v&&typeof v.stop==='string'):[]}catch{return[]}}
 function feedIsFresh(){if(!arrivalsData?.fetchedAt)return false;const age=Date.now()-Date.parse(arrivalsData.fetchedAt);return Number.isFinite(age)&&age>=0&&age<15*60*1000}
 function fmtTime(epoch){return new Intl.DateTimeFormat('en-IE',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Europe/Dublin'}).format(new Date(epoch*1000))}
-function countdown(epoch){const seconds=Math.round(epoch-Date.now()/1000);if(seconds<=0)return 'Due / time reached';const mins=Math.floor(seconds/60),secs=seconds%60;if(mins===0)return 'Arriving in '+secs+' sec';if(mins===1)return 'Arriving in 1 min';return 'Arriving in '+mins+' min'}
+function countdown(epoch){const seconds=Math.round(epoch-Date.now()/1000);if(seconds<=0)return 'Due / time reached';const mins=Math.floor(seconds/60),secs=seconds%60;if(mins===0)return 'Arriving in '+secs+' sec';return 'Arriving in '+mins+' min '+secs+' sec'}
 async function loadFeed(){try{const response=await fetch('./data/arrivals.json?ts='+Date.now(),{cache:'no-store'});if(!response.ok)throw new Error('HTTP '+response.status);const data=await response.json();if(!data?.arrivalsByStop||!data?.stopsByCode||!data?.fetchedAt)throw new Error('Arrival index incomplete');arrivalsData=data;return true}catch(error){arrivalsData=null;console.warn('CICAN BUS feed',error);return false}}
 function stopInfo(code){return arrivalsData?.stopsByCode?.[code]||null}
 function makeArrivalCard(values){
@@ -72,5 +72,7 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installProm
 install.addEventListener('click',async()=>{if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;install.hidden=true});
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(e=>console.warn(e)));
 loadFeed().then(render);render();
-setInterval(async()=>{if(document.visibilityState!=='visible')return;if(selectedStop){await loadFeed();const known=stopInfo(selectedStop);if(known&&feedIsFresh())showResults(selectedStop,known,getValues(selectedStop));else if(!feedIsFresh()){results.replaceChildren();results.hidden=false;const p=document.createElement('p');p.className='no-arrivals';p.textContent='Waiting for a fresh NTA update before showing arrival predictions.';results.append(p)}}render()},30000);
+// Refresh the published NTA snapshot regularly; update the countdown locally every second.
+setInterval(async()=>{if(document.visibilityState!=='visible')return;if(selectedStop){await loadFeed();const known=stopInfo(selectedStop);if(known&&feedIsFresh())showResults(selectedStop,known,getValues(selectedStop));else if(!feedIsFresh()){results.replaceChildren();results.hidden=false;const p=document.createElement('p');p.className='no-arrivals';p.textContent='Waiting for a fresh NTA update before showing arrival predictions.';results.append(p)}}render()},60000);
+setInterval(()=>{if(document.visibilityState!=='visible'||!selectedStop||!arrivalsData||!feedIsFresh()||results.hidden)return;const known=stopInfo(selectedStop);if(known)showResults(selectedStop,known,getValues(selectedStop))},1000);
 })();
