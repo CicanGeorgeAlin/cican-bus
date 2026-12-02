@@ -61,6 +61,8 @@ def main():
         route_rows = csv_rows(zf, "routes.txt")
         agency_rows = csv_rows(zf, "agency.txt")
         time_rows = csv_rows(zf, "stop_times.txt")
+        calendar_rows = csv_rows(zf, "calendar.txt")
+        calendar_date_rows = csv_rows(zf, "calendar_dates.txt")
     stops = {r.get("stop_id", ""): r for r in stop_rows if r.get("stop_id")}
     trips = {r.get("trip_id", ""): r for r in trip_rows if r.get("trip_id")}
     routes = {r.get("route_id", ""): r for r in route_rows if r.get("route_id")}
@@ -255,6 +257,52 @@ def main():
             })
     print("REALTIME_SUFFIX_ROUTE_CANDIDATE_COUNTS " + json.dumps(suffix_counts))
     print("REALTIME_SUFFIX_ROUTE_CANDIDATE_SAMPLES " + json.dumps(suffix_examples, ensure_ascii=False))
+    calendar_by_service = {str(row.get("service_id") or ""): row for row in calendar_rows}
+    exceptions_by_service_date = {}
+    for row in calendar_date_rows:
+        exceptions_by_service_date[(str(row.get("service_id") or ""), str(row.get("date") or ""))] = str(row.get("exception_type") or "")
+    def service_active(service_id, yyyymmdd):
+        exception = exceptions_by_service_date.get((service_id, yyyymmdd))
+        if exception == "1":
+            return True
+        if exception == "2":
+            return False
+        row = calendar_by_service.get(service_id)
+        if not row:
+            return False
+        try:
+            day = datetime.strptime(yyyymmdd, "%Y%m%d").date()
+            start = datetime.strptime(row.get("start_date", ""), "%Y%m%d").date()
+            end = datetime.strptime(row.get("end_date", ""), "%Y%m%d").date()
+            weekday = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")[day.weekday()]
+            return start <= day <= end and row.get(weekday) == "1"
+        except ValueError:
+            return False
+    active_suffix_counts = {}
+    active_suffix_examples = []
+    for entity in entities:
+        update = entity.get("trip_update") or entity.get("tripUpdate") or {}
+        trip = update.get("trip") or {}
+        route_id = str(trip.get("route_id") or trip.get("routeId") or "")
+        realtime_id = str(trip.get("trip_id") or trip.get("tripId") or "")
+        start_date = str(trip.get("start_date") or trip.get("startDate") or "")
+        if route_id not in dublin_bus_route_ids or realtime_id in trips:
+            continue
+        suffix = realtime_id.rsplit("_", 1)[-1]
+        candidates = static_by_suffix_route.get((route_id, suffix), [])
+        active = [tid for tid in candidates if service_active(str(trips.get(tid, {}).get("service_id") or ""), start_date)]
+        count = len(active)
+        active_suffix_counts[str(count)] = active_suffix_counts.get(str(count), 0) + 1
+        if len(active_suffix_examples) < 30:
+            active_suffix_examples.append({
+                "realtime_trip_id": realtime_id, "route_id": route_id,
+                "start_date": start_date, "active_candidate_count": count,
+                "active_candidates": [{
+                    "trip_id": tid, "service_id": trips.get(tid, {}).get("service_id")
+                } for tid in active],
+            })
+    print("REALTIME_ACTIVE_SUFFIX_ROUTE_COUNTS " + json.dumps(active_suffix_counts))
+    print("REALTIME_ACTIVE_SUFFIX_ROUTE_SAMPLES " + json.dumps(active_suffix_examples, ensure_ascii=False))
     print("REALTIME_TRIP_ID_SAMPLES " + json.dumps(realtime_trip_ids[:20]))
     exact_matches = [trip_id for trip_id in realtime_trip_ids if trip_id in trips]
     print("REALTIME_TRIP_ID_MATCHES " + str(len(exact_matches)))
