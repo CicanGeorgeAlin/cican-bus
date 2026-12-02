@@ -59,7 +59,8 @@ function normaliseNtaVehicleSnapshot(payload){
  const fetchedAt=Date.parse(payload?.fetchedAt||'');
  if(!Number.isFinite(fetchedAt)||Date.now()-fetchedAt>5*60*1000||fetchedAt>Date.now()+60000)return null;
  const entities=payload?.data?.entity;
- if(!Array.isArray(entities))return null;
+ const allowedRoutes=new Set(arrivalsData?.dublinBusRouteIds||[]);
+ if(!Array.isArray(entities)||!allowedRoutes.size)return null;
  const vehicles=entities.map(entity=>{
   const report=entity?.vehicle||entity?.vehicle_position||entity?.vehiclePosition||{};
   const position=report.position||{};
@@ -72,7 +73,7 @@ function normaliseNtaVehicleSnapshot(payload){
   const bearing=Number(position.bearing);
   const speed=position.speed===undefined||position.speed===null?null:Number(position.speed);
   return{id,routeId,route:routeId,lat,lon,timestamp,bearing,speed:Number.isFinite(speed)?speed:null};
- }).filter(v=>v.id&&v.routeId&&Number.isFinite(v.lat)&&Number.isFinite(v.lon)&&v.lat>=51.2&&v.lat<=55.8&&v.lon>=-11.2&&v.lon<=-5.2&&v.timestamp>0&&Date.now()/1000-v.timestamp<=300&&Date.now()/1000-v.timestamp>=-60);
+ }).filter(v=>v.id&&allowedRoutes.has(v.routeId)&&v.routeId&&Number.isFinite(v.lat)&&Number.isFinite(v.lon)&&v.lat>=51.2&&v.lat<=55.8&&v.lon>=-11.2&&v.lon<=-5.2&&v.timestamp>0&&Date.now()/1000-v.timestamp<=300&&Date.now()/1000-v.timestamp>=-60);
  return{source:'National Transport Authority',feed:'Vehicles',fetchedAt:payload.fetchedAt,vehicleCount:vehicles.length,vehicles};
 }
 async function loadVehicleSnapshot(){
