@@ -55,9 +55,76 @@ function rebuildLiveArrivalOverlay(){
  });
 }
 function arrivalWithLiveUpdate(item){const live=liveArrivalOverlay.get(String(item.tripId||'')+'|'+String(item.stopId||''));return live?{...item,...live}:item;}
-async function loadVehicleSnapshot(){const status=document.getElementById('vehicleFeedStatus');try{const response=await fetch('./data/vehicles.json?ts='+Date.now(),{cache:'no-store'});if(!response.ok)throw new Error('HTTP '+response.status);const payload=await response.json();if(!Array.isArray(payload?.vehicles)||!payload?.fetchedAt)throw new Error('Vehicle snapshot incomplete');if(liveVehicleFeed?.fetchedAt===payload.fetchedAt)return true;
- if(liveVehicleFeed?.vehicles?.length){const previous=new Map(liveVehicleFeed.vehicles.map(v=>[String(v.id),v]));payload.vehicles.forEach(v=>{const old=previous.get(String(v.id));if(!old)return;const seconds=Number(v.timestamp)-Number(old.timestamp);if(seconds<20||seconds>900)return;const rad=Math.PI/180,dLat=(Number(v.lat)-Number(old.lat))*rad,dLon=(Number(v.lon)-Number(old.lon))*rad,a=Math.sin(dLat/2)**2+Math.cos(Number(old.lat)*rad)*Math.cos(Number(v.lat)*rad)*Math.sin(dLon/2)**2,metres=6371000*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a)),speed=metres/seconds;if(Number.isFinite(speed)&&speed>=0&&speed<=40)inferredVehicleSpeeds.set(String(v.id),speed);});}
- liveVehicleFeed=payload;liveTripFeed=null;liveArrivalOverlay=new Map();renderVehicleMap(liveVehicleFeed);return true;}catch(error){if(status)status.textContent='GPS SNAPSHOT UNAVAILABLE';const caption=document.getElementById('vehicleMapCaption');if(caption)caption.textContent='The latest official vehicle GPS snapshot is not available yet. The stop map and timetable remain available.';console.warn('CICAN BUS vehicle snapshot:',error);return false;}}
+function normaliseNtaVehicleSnapshot(payload){
+ const fetchedAt=Date.parse(payload?.fetchedAt||'');
+ if(!Number.isFinite(fetchedAt)||Date.now()-fetchedAt>5*60*1000||fetchedAt>Date.now()+60000)return null;
+ const entities=payload?.data?.entity;
+ if(!Array.isArray(entities))return null;
+ const vehicles=entities.map(entity=>{
+  const report=entity?.vehicle||entity?.vehicle_position||entity?.vehiclePosition||{};
+  const position=report.position||{};
+  const trip=report.trip||{};
+  const identity=report.vehicle||{};
+  const id=String(identity.id||entity?.id||'');
+  const routeId=String(trip.route_id||trip.routeId||'');
+  const lat=Number(position.latitude??position.lat),lon=Number(position.longitude??position.lon);
+  const timestamp=Number(report.timestamp||report.timestamp_seconds||0);
+  const bearing=Number(position.bearing);
+  const speed=position.speed===undefined||position.speed===null?null:Number(position.speed);
+  return{id,routeId,route:routeId,lat,lon,timestamp,bearing,speed:Number.isFinite(speed)?speed:null};
+ }).filter(v=>v.id&&v.routeId&&Number.isFinite(v.lat)&&Number.isFinite(v.lon)&&v.lat>=51.2&&v.lat<=55.8&&v.lon>=-11.2&&v.lon<=-5.2&&v.timestamp>0&&Date.now()/1000-v.timestamp<=300&&Date.now()/1000-v.timestamp>=-60);
+ return{source:'National Transport Authority',feed:'Vehicles',fetchedAt:payload.fetchedAt,vehicleCount:vehicles.length,vehicles};
+}
+async function loadVehicleSnapshot(){
+ const status=document.getElementById('vehicleFeedStatus');
+ const apiBase=String(window.CICAN_BUS_API_BASE||'').replace(/\\/$/,'');
+ let payload=null,liveError=null;
+ if(apiBase){
+  try{
+   const response=await fetch(apiBase+'/api/vehicles',{cache:'no-store',headers:{Accept:'application/json'}});
+   if(!response.ok)throw new Error('NTA gateway HTTP '+response.status);
+   const raw=await response.json();payload=normaliseNtaVehicleSnapshot(raw);
+   if(!payload||!payload.vehicles.length)throw new Error('No fresh, valid GPS positions in the NTA vehicle feed');
+  }catch(error){liveError=error;console.info('CICAN BUS live vehicle gateway unavailable; trying verified snapshot:',error.message);}
+  try{
+   const tripResponse=await fetch(apiBase+'/api/trip-updates',{cache:'no-store',headers:{Accept:'application/json'}});
+   if(!tripResponse.ok)throw new Error('NTA trip-update gateway HTTP '+tripResponse.status);
+   const tripPayload=await tripResponse.json(),tripStamp=Date.parse(tripPayload?.fetchedAt||'');
+   if(!Array.isArray(tripPayload?.data?.entity)||!Number.isFinite(tripStamp)||Date.now()-tripStamp>150000||tripStamp>Date.now()+60000)throw new Error('Trip updates are missing or stale');
+   liveTripFeed=tripPayload;rebuildLiveArrivalOverlay();
+  }catch(error){liveTripFeed=null;liveArrivalOverlay=new Map();console.info('CICAN BUS live trip updates unavailable:',error.message);}
+ }else{liveTripFeed=null;liveArrivalOverlay=new Map();liveError=new Error('CICAN_BUS_API_BASE is not configured');}
+ if(!payload){
+  try{
+   const response=await fetch('./data/vehicles.json?ts='+Date.now(),{cache:'no-store'});
+   if(!response.ok)throw new Error('HTTP '+response.status);
+   const snapshot=await response.json();
+   if(!Array.isArray(snapshot?.vehicles)||!snapshot?.fetchedAt)throw new Error('Vehicle snapshot incomplete');
+   const stamp=Date.parse(snapshot.fetchedAt);
+   if(!Number.isFinite(stamp)||Date.now()-stamp>7*60*1000||stamp>Date.now()+60000)throw new Error('Vehicle snapshot is stale');
+   payload=snapshot;
+  }catch(error){
+   if(status)status.textContent='GPS FEED UNAVAILABLE';
+   const caption=document.getElementById('vehicleMapCaption');
+   if(caption)caption.textContent='Live NTA GPS and the published vehicle snapshot are unavailable. Official stops and scheduled timetables remain available.';
+   console.warn('CICAN BUS vehicle feed:',liveError||error);return false;
+  }
+ }
+ if(liveVehicleFeed?.vehicles?.length){
+  const previous=new Map(liveVehicleFeed.vehicles.map(v=>[String(v.id),v]));
+  payload.vehicles.forEach(v=>{
+   const old=previous.get(String(v.id));if(!old)return;
+   const seconds=Number(v.timestamp)-Number(old.timestamp);if(seconds<20||seconds>900)return;
+   const rad=Math.PI/180,dLat=(Number(v.lat)-Number(old.lat))*rad,dLon=(Number(v.lon)-Number(old.lon))*rad,a=Math.sin(dLat/2)**2+Math.cos(Number(old.lat)*rad)*Math.cos(Number(v.lat)*rad)*Math.sin(dLon/2)**2,metres=6371000*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a)),speed=metres/seconds;
+   if(Number.isFinite(speed)&&speed>=0&&speed<=40)inferredVehicleSpeeds.set(String(v.id),speed);
+  });
+ }
+ liveVehicleFeed=payload;renderVehicleMap(liveVehicleFeed);
+ if(selectedStop&&feedIsFresh()){const known=stopInfo(selectedStop);if(known)showResults(selectedStop,known,getValues(selectedStop));}
+ if(selectedRoute&&feedIsFresh())showRouteResults(selectedRoute,routeValues(selectedRoute));
+ if(status&&payload.vehicles.length)status.textContent=payload.vehicles.length.toLocaleString('en-IE')+' VERIFIED GPS POSITIONS';
+ return true;
+}
 
 function read(){try{const x=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(x)?x.filter(v=>v&&typeof v.stop==='string'):[]}catch{return[]}}
 function feedIsFresh(){if(!arrivalsData?.fetchedAt)return false;const age=Date.now()-Date.parse(arrivalsData.fetchedAt);return Number.isFinite(age)&&age>=0&&age<7*60*1000}
