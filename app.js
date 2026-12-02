@@ -65,7 +65,7 @@ function render(){
 }
 function routeValues(route){
  const seen=new Set(),values=[];
- const uniqueStops=Object.values(arrivalsData?.stopsByCode||{}).filter((v,i,a)=>v&&v.stopId&&a.findIndex(x=>x?.stopId===v.stopId)===i);
+ const uniqueStops=[],seenStops=new Set();Object.values(arrivalsData?.stopsByCode||{}).forEach(stop=>{if(stop?.stopId&&!seenStops.has(stop.stopId)){seenStops.add(stop.stopId);uniqueStops.push(stop)}});
  uniqueStops.forEach(stop=>(arrivalsData?.arrivalsByStop?.[stop.stopId]||[]).forEach(bus=>{
   if(String(bus.route||'').trim().toUpperCase()!==route||Number(bus.arrivalEpoch)<=Date.now()/1000)return;
   const key=bus.tripId+'|'+bus.stopId+'|'+bus.arrivalEpoch;if(seen.has(key))return;seen.add(key);
