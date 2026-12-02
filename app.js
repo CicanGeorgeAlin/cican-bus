@@ -48,13 +48,34 @@ function renderStopMarkers(){
  const signature=version+'|'+zoom+'|'+bounds.toBBoxString();
  if(renderedStopIndex===signature)return;
  stopLayer.clearLayers();
- visible.slice(0,350).forEach(stop=>{
-  const lat=Number(stop.lat),lon=Number(stop.lon);
-  const marker=L.circleMarker([lat,lon],{radius:4,color:'#fff1a3',weight:1,fillColor:'#ffd400',fillOpacity:.9,renderer:vehicleMap.options.renderer});
-  const safeName=String(stop.name||'Bus stop').replace(/[&<>"']/g,'');
-  const code=String(stop.stopCode||stop.stopId).replace(/[&<>"']/g,'');
-  marker.bindPopup('<strong>BUS STOP '+code+'</strong><br>'+safeName);
-  stopLayer.addLayer(marker);
+ // Render every stop in the current map area. Nearby points are grouped into
+ // lightweight screen-space clusters so thousands of stops do not create
+ // thousands of DOM/SVG nodes on mobile devices.
+ const cellSize=zoom>=16?18:zoom>=14?26:zoom>=13?32:zoom>=12?38:46;
+ const buckets=new Map();
+ visible.forEach(stop=>{
+  const point=vehicleMap.latLngToContainerPoint([Number(stop.lat),Number(stop.lon)]);
+  const key=Math.floor(point.x/cellSize)+':'+Math.floor(point.y/cellSize);
+  if(!buckets.has(key))buckets.set(key,[]);
+  buckets.get(key).push(stop);
+ });
+ buckets.forEach(group=>{
+  if(group.length===1){
+   const stop=group[0],lat=Number(stop.lat),lon=Number(stop.lon);
+   const marker=L.circleMarker([lat,lon],{radius:4,color:'#fff1a3',weight:1,fillColor:'#ffd400',fillOpacity:.9,renderer:vehicleMap.options.renderer});
+   const safeName=String(stop.name||'Bus stop').replace(/[&<>"']/g,'');
+   const code=String(stop.stopCode||stop.stopId).replace(/[&<>"']/g,'');
+   marker.bindPopup('<strong>BUS STOP '+code+'</strong><br>'+safeName);
+   stopLayer.addLayer(marker);
+   return;
+  }
+  const lat=group.reduce((sum,s)=>sum+Number(s.lat),0)/group.length;
+  const lon=group.reduce((sum,s)=>sum+Number(s.lon),0)/group.length;
+  const icon=L.divIcon({className:'stop-cluster-shell',html:'<span class="stop-cluster-count">'+group.length+'</span>',iconSize:[30,30],iconAnchor:[15,15]});
+  const cluster=L.marker([lat,lon],{icon,keyboard:true,title:group.length+' bus stops · zoom in to separate'});
+  cluster.bindPopup('<strong>'+group.length+' OFFICIAL BUS STOPS</strong><br>Zoom in to see individual stops.');
+  cluster.on('click',()=>vehicleMap.setView([lat,lon],Math.min(vehicleMap.getZoom()+2,18),{animate:true}));
+  stopLayer.addLayer(cluster);
  });
  renderedStopIndex=signature;
  const caption=document.getElementById('vehicleMapCaption');
