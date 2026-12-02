@@ -1,4 +1,4 @@
-name = "cican-bus-api"
+name = "cican-bus-radar-api"
 main = "worker/index.js"
 compatibility_date = "2026-12-02"
 workers_dev = true
