@@ -70,6 +70,8 @@ def main():
     entities = payload.get("entity", []) if isinstance(payload, dict) else []
     if not isinstance(entities, list):
         raise RuntimeError("NTA TripUpdates JSON did not contain an entity list.")
+    if not entities:
+        raise RuntimeError("NTA TripUpdates returned zero entities; preserving the previous published snapshot.")
 
     now = int(time.time())
     by_stop = {}
@@ -163,8 +165,15 @@ def main():
     for values in by_stop.values():
         values.sort(key=lambda x: x["arrivalEpoch"])
 
+    if not by_stop:
+        raise RuntimeError(
+            "NTA response contained entities but produced zero usable future arrivals; "
+            "preserving the previous published snapshot."
+        )
+
     document = {
         "source": "National Transport Authority",
+        "feedEntityCount": len(entities),
         "feed": "GTFS-Realtime TripUpdates matched with static GTFS stop_times",
         "fetchedAt": datetime.now(timezone.utc).isoformat(),
         "stopCount": len(by_stop),
