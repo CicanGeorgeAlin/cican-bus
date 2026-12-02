@@ -79,6 +79,7 @@ def main():
     # NTA publishes an operator reference because operators can be split across
     # multiple individual GTFS archives. Inspect the official Dublin Bus entries
     # rather than assuming the combined realtime-operator archive is complete.
+    operator_dublin_trip_ids = set()
     try:
         operator_csv = download("https://www.transportforireland.ie/transitData/Data/GTFS%20Operator%20Files.csv")
         operator_rows = list(csv.DictReader(io.StringIO(operator_csv.decode("utf-8-sig"))))
@@ -100,10 +101,10 @@ def main():
                 str(operator_route_map.get(str(row.get("route_id", "")), {}).get("agency_id") or ""), {}
             ).get("agency_name", ""))
         }
+        operator_dublin_trip_ids = operator_trip_ids
         print("DUBLIN_BUS_ARCHIVE_DIAGNOSTICS " + json.dumps({
             "trip_count": len(operator_trip_ids),
             "agency_rows": operator_agencies,
-            "exact_live_trip_matches": sum(1 for trip_id in realtime_trip_ids if trip_id in operator_trip_ids),
             "sample_trip_ids": list(sorted(operator_trip_ids))[:10],
         }, ensure_ascii=False))
     except Exception as exc:
@@ -136,6 +137,7 @@ def main():
     print("REALTIME_TRIP_ID_SAMPLES " + json.dumps(realtime_trip_ids[:20]))
     exact_matches = [trip_id for trip_id in realtime_trip_ids if trip_id in trips]
     print("REALTIME_TRIP_ID_MATCHES " + str(len(exact_matches)))
+    print("REALTIME_DUBLIN_BUS_ARCHIVE_MATCHES " + str(sum(1 for trip_id in realtime_trip_ids if trip_id in operator_dublin_trip_ids)))
     matched_by_agency = {}
     for matched_id in exact_matches:
         matched_trip = trips[matched_id]
