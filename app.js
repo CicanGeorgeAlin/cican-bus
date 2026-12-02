@@ -1,8 +1,37 @@
 (() => {
 const input=document.getElementById('stopInput'),button=document.getElementById('searchButton'),message=document.getElementById('searchMessage'),results=document.getElementById('searchResults'),list=document.getElementById('favourites'),count=document.getElementById('favouriteCount'),install=document.getElementById('installButton'),KEY='cican-bus-favourite-stops-v1';
 let installPrompt=null, arrivalsData=null, selectedStop=null, selectedRoute=null, searchMode='stop';
-let vehicleMap=null, vehicleLayer=null, stopLayer=null, liveVehicleFeed=null, liveTripFeed=null, renderedStopIndex=null, liveArrivalOverlay=new Map(), vehicleMarkers=new Map();
-function initVehicleMap(){if(vehicleMap||!window.L)return;const node=document.getElementById('busMap');if(!node)return;vehicleMap=L.map(node,{zoomControl:true}).setView([53.3498,-6.2603],12);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(vehicleMap);vehicleMap.options.renderer=L.canvas({padding:0.5});vehicleLayer=L.layerGroup().addTo(vehicleMap);stopLayer=L.layerGroup().addTo(vehicleMap);vehicleMap.on('moveend zoomend',()=>{renderedStopIndex=null;renderStopMarkers();if(liveVehicleFeed)renderVehicleMap(liveVehicleFeed)});setTimeout(()=>vehicleMap.invalidateSize(),250)}
+let vehicleMap=null, vehicleLayer=null, stopLayer=null, userLocationLayer=null, liveVehicleFeed=null, liveTripFeed=null, renderedStopIndex=null, liveArrivalOverlay=new Map(), vehicleMarkers=new Map();
+function initVehicleMap(){if(vehicleMap||!window.L)return;const node=document.getElementById('busMap');if(!node)return;vehicleMap=L.map(node,{zoomControl:true}).setView([53.3498,-6.2603],12);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(vehicleMap);vehicleMap.options.renderer=L.canvas({padding:0.5});vehicleLayer=L.layerGroup().addTo(vehicleMap);stopLayer=L.layerGroup().addTo(vehicleMap);userLocationLayer=L.layerGroup().addTo(vehicleMap);addLocationControl();vehicleMap.on('moveend zoomend',()=>{renderedStopIndex=null;renderStopMarkers();if(liveVehicleFeed)renderVehicleMap(liveVehicleFeed)});setTimeout(()=>vehicleMap.invalidateSize(),250)}
+function addLocationControl(){
+ if(!vehicleMap||!window.L)return;
+ const control=L.control({position:'topleft'});
+ control.onAdd=()=>{
+  const wrap=L.DomUtil.create('div','leaflet-bar cican-location-control');
+  const button=L.DomUtil.create('button','',wrap);
+  button.type='button';button.textContent='◎';button.title='Show my location';button.setAttribute('aria-label','Show my location');
+  L.DomEvent.disableClickPropagation(wrap);L.DomEvent.disableScrollPropagation(wrap);
+  button.addEventListener('click',()=>{
+   if(!navigator.geolocation){const caption=document.getElementById('vehicleMapCaption');if(caption)caption.textContent='Location is not supported by this browser.';return;}
+   button.disabled=true;button.textContent='…';
+   navigator.geolocation.getCurrentPosition(position=>{
+    const lat=position.coords.latitude,lon=position.coords.longitude,accuracy=Math.max(10,Math.min(Number(position.coords.accuracy)||50,2000));
+    userLocationLayer.clearLayers();
+    L.circle([lat,lon],{radius:accuracy,color:'#8ec5ff',weight:1,fillColor:'#2f8fff',fillOpacity:.12}).addTo(userLocationLayer);
+    L.circleMarker([lat,lon],{radius:8,color:'#fff',weight:3,fillColor:'#258cff',fillOpacity:1}).bindPopup('Your current location · visible only on this device').addTo(userLocationLayer);
+    vehicleMap.setView([lat,lon],Math.max(vehicleMap.getZoom(),16),{animate:true});
+    const caption=document.getElementById('vehicleMapCaption');if(caption)caption.textContent='Your location is shown on this device only. Nearby official stops load as you zoom in.';
+    button.disabled=false;button.textContent='◎';
+   },error=>{
+    const caption=document.getElementById('vehicleMapCaption');
+    if(caption)caption.textContent=error.code===1?'Location permission was denied. Allow location access in your browser settings and try again.':'Your location could not be determined. Check GPS and try again.';
+    button.disabled=false;button.textContent='◎';
+   },{enableHighAccuracy:true,maximumAge:15000,timeout:12000});
+  });
+  return wrap;
+ };
+ control.addTo(vehicleMap);
+}
 function renderStopMarkers(){
  if(!vehicleMap||!stopLayer||!arrivalsData?.stopsByCode)return;
  const version=arrivalsData.fetchedAt;
