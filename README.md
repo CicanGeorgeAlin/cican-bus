@@ -1,6 +1,6 @@
 # CICAN BUS
 
-Mobile-first Dublin bus arrival companion. Website hosting and automation use GitHub Pages and GitHub Actions only. No Cloudflare or paid backend.
+Mobile-first Dublin bus arrival companion. Static website hosting uses GitHub Pages; the secure read-only NTA realtime gateway uses a Cloudflare Worker Free deployment. The project is designed to avoid paid infrastructure.
 
 ## Data architecture
 - Official NTA GTFS-Realtime v2 TripUpdates endpoint: https://api.nationaltransport.ie/gtfsr/v2/TripUpdates?format=json
@@ -43,3 +43,10 @@ The website now has a Leaflet vehicle map and a secure gateway client. The gatew
 - Vehicle data can be absent, delayed or unavailable at source. A map with no markers is not proof that no buses are operating.
 - The public Worker is read-only and CORS-restricted to the GitHub Pages origin. CORS is not authentication; the endpoints contain public transport data, not secrets. Keep the NTA key only in Worker Secrets.
 - No Cloudflare account, token, NTA secret or Worker deployment can be created from this repository connection. The account-owner setup steps above are required before the live gateway can connect.
+
+
+## Verification status (2 December 2026)
+- Cloudflare `/health` was verified by the project owner with `ok: true` and `configured: true`.
+- Both NTA realtime gateway endpoints were opened successfully by the project owner. The observed test responses contained 96 vehicle entities and 326 trip-update entities; these counts are snapshots and are not guaranteed current totals.
+- The current committed `data/arrivals.json` snapshot reports `arrivalCount: 0`, `matchedTripCount: 0`, and `unmatchedTripCount: 115`. Therefore, the stop arrival board must not be described as fully operational yet. The Dublin Bus static-GTFS-to-realtime trip matching pipeline needs investigation before passenger arrival estimates can be trusted.
+- The map intentionally describes its points as NTA-wide vehicle positions until operator/route matching is verified. It filters out positions older than five minutes and does not invent GPS coordinates.
