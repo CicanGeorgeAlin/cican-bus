@@ -71,7 +71,7 @@ function normaliseNtaVehicleSnapshot(payload){
   const id=String(identity.id||entity?.id||'');
   const routeId=String(trip.route_id||trip.routeId||'');
   const lat=Number(position.latitude??position.lat),lon=Number(position.longitude??position.lon);
-  const timestamp=Number(report.timestamp||report.timestamp_seconds||0);
+  const timestamp=Number(report.timestamp||report.timestamp_seconds||entity?.timestamp||entity?.timestamp_seconds||0);
   const bearing=Number(position.bearing);
   const speed=position.speed===undefined||position.speed===null?null:Number(position.speed);
   return{id,routeId,route:routeId,lat,lon,timestamp,bearing,speed:Number.isFinite(speed)?speed:null};
@@ -254,7 +254,7 @@ addLocationControl();
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;install.hidden=false});
 install.addEventListener('click',async()=>{if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;install.hidden=true});
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(e=>console.warn(e)));
-loadFeed().then(()=>{updateBoardFeedStatus();render();renderStopMarkers()});render();initVehicleMap();renderStopMarkers();loadVehicleSnapshot();updateStationClock();setInterval(updateStationClock,15000);
+loadFeed().then(()=>{updateBoardFeedStatus();render();renderStopMarkers();loadVehicleSnapshot()});render();initVehicleMap();renderStopMarkers();updateStationClock();setInterval(updateStationClock,15000);
 // Refresh the published NTA snapshot regularly; update the countdown locally every second.
 setInterval(async()=>{if(document.visibilityState!=='visible')return;await loadFeed();updateBoardFeedStatus();if(selectedStop){const known=stopInfo(selectedStop);if(known&&feedIsFresh())showResults(selectedStop,known,getValues(selectedStop));else if(!feedIsFresh()){results.replaceChildren();results.hidden=false;const p=document.createElement('p');p.className='no-arrivals';p.textContent='Waiting for a fresh NTA update before showing arrival predictions.';results.append(p)}}else if(selectedRoute&&feedIsFresh())showRouteResults(selectedRoute,routeValues(selectedRoute));renderStopMarkers();render()},60000);
 setInterval(()=>{if(document.visibilityState!=='visible')return;loadVehicleSnapshot()},60000);
