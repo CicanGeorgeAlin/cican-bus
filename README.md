@@ -38,7 +38,7 @@ The website now has a Leaflet vehicle map and a secure gateway client. The gatew
 
 ### Current implementation boundaries
 - The Worker currently exposes the official NTA v2 vehicle-position and trip-update feeds. It does not fabricate vehicle locations or arrivals.
-- The map plots GPS positions actually present in the NTA VehiclePositions feed. It currently displays the NTA feed's vehicles without claiming every marker is a Dublin Bus vehicle; operator matching against the static GTFS data is the next validation step.
+- The map plots only recent GPS positions whose GTFS route ID matches the verified Dublin Bus route-ID allowlist published from the static GTFS archive. Positions without a verifiable Dublin Bus route ID are hidden. The allowlist is refreshed with the official stop-index snapshot.
 - The existing arrival board still uses the verified, stop-indexed GitHub snapshot. The live TripUpdates feed is connected and retrieved by the website, but live stop-by-stop prediction reconciliation against static GTFS is a follow-on step before replacing the existing arrival source.
 - Vehicle data can be absent, delayed or unavailable at source. A map with no markers is not proof that no buses are operating.
 - The public Worker is read-only and CORS-restricted to the GitHub Pages origin. CORS is not authentication; the endpoints contain public transport data, not secrets. Keep the NTA key only in Worker Secrets.
@@ -46,7 +46,9 @@ The website now has a Leaflet vehicle map and a secure gateway client. The gatew
 
 
 ## Verification status (2 December 2026)
-- Cloudflare `/health` was verified by the project owner with `ok: true` and `configured: true`.
-- Both NTA realtime gateway endpoints were opened successfully by the project owner. The observed test responses contained 96 vehicle entities and 326 trip-update entities; these counts are snapshots and are not guaranteed current totals.
-- The current committed `data/arrivals.json` snapshot reports `arrivalCount: 0`, `matchedTripCount: 0`, and `unmatchedTripCount: 115`. Therefore, the stop arrival board must not be described as fully operational yet. The Dublin Bus static-GTFS-to-realtime trip matching pipeline needs investigation before passenger arrival estimates can be trusted.
-- The map intentionally describes its points as NTA-wide vehicle positions until operator/route matching is verified. It filters out positions older than five minutes and does not invent GPS coordinates.
+
+- The GitHub Pages performance update deployed successfully at commit `e24a970`; the project owner confirmed that the site no longer freezes their Pixel 6 during normal use.
+- The latest inspected `data/arrivals.json` snapshot was fetched at `2026-12-02T05:54:08Z`. It contained 4,339 unique Dublin Bus stops, 16,736 arrival predictions, 600 matched trips, 518 unmatched trips and 1,118 NTA realtime entities.
+- The published snapshot is restricted to Bus Átha Cliath – Dublin Bus. Arrival predictions are derived from matched NTA TripUpdates and the static timetable; stale or unmatched predictions are not invented.
+- The frontend now filters vehicle positions against the verified Dublin Bus route-ID allowlist published with the next successful snapshot. Until that refreshed snapshot is available, unverified vehicle markers are deliberately hidden.
+- A successful GitHub Pages build confirms deployment, not the physical accuracy of GPS positions. Live GPS availability and movement still depend on the NTA VehiclePositions feed and require ongoing field/device verification.
