@@ -33,9 +33,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: data/gtfs-static.zip
-          key: cican-nta-static-${{ steps.gtfs-date.outputs.day }}
+          key: cican-nta-static-v2-${{ steps.gtfs-date.outputs.day }}
           restore-keys: |
-            cican-nta-static-
+            cican-nta-static-v2-
 
       - name: Fetch and match NTA realtime updates to stops
         env:
