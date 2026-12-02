@@ -84,12 +84,16 @@ function renderStopMarkers(){
 function vehicleEntries(payload){const now=Math.floor(Date.now()/1000);const fetched=Date.parse(payload?.fetchedAt||'');if(!Number.isFinite(fetched)||Date.now()-fetched>7*60*1000||fetched>Date.now()+60000)return[];const allowedRoutes=new Set(arrivalsData?.dublinBusRouteIds||[]);if(!allowedRoutes.size)return[];return (Array.isArray(payload?.vehicles)?payload.vehicles:[]).filter(v=>v&&allowedRoutes.has(String(v.routeId||''))).map(v=>({id:String(v.id||''),route:String(v.route||v.routeId||''),routeId:String(v.routeId||''),lat:Number(v.lat),lon:Number(v.lon),bearing:Number(v.bearing),speed:Number(v.speed),timestamp:Number(v.timestamp)||0})).filter(v=>v.id&&Number.isFinite(v.lat)&&Number.isFinite(v.lon)&&v.lat>=51.2&&v.lat<=55.8&&v.lon>=-11.2&&v.lon<=-5.2&&v.timestamp>0&&now-v.timestamp<=300&&now-v.timestamp>=-60);}
 function renderVehicleMap(payload){
  initVehicleMap();if(!vehicleMap||!vehicleLayer)return;renderStopMarkers();
- const bounds=vehicleMap.getBounds(),vehicles=vehicleEntries(payload),seen=new Set();let shown=0;
- vehicles.forEach(v=>{
-  const id=String(v.id||'').trim();if(!id)return;
-  if(!bounds.contains([v.lat,v.lon])||shown>=120)return;
+ const bounds=vehicleMap.getBounds(),center=vehicleMap.getCenter(),vehicles=vehicleEntries(payload);
+ // Prioritise buses nearest the centre of the current map view so the mobile
+ // marker limit shows the most useful vehicles instead of feed-order entries.
+ const inView=vehicles.filter(v=>bounds.contains([v.lat,v.lon])).map(v=>({vehicle:v,distance:center.distanceTo([v.lat,v.lon])}));
+ inView.sort((a,b)=>a.distance-b.distance);
+ const visible=inView.slice(0,120),seen=new Set();let shown=0;
+ visible.forEach(entry=>{
+  const v=entry.vehicle,id=String(v.id||'').trim();if(!id)return;
   seen.add(id);shown++;
-  const bearing=Number.isFinite(v.bearing)?v.bearing:0;
+  const bearing=Number.isFinite(v.bearing)&&v.bearing>=0&&v.bearing<=360?v.bearing:0;
   let marker=vehicleMarkers.get(id);
   if(marker){
    const old=marker.getLatLng();
@@ -102,18 +106,17 @@ function renderVehicleMap(payload){
    const icon=L.divIcon({className:'vehicle-icon-shell',html:'<span class="vehicle-marker" style="transform:rotate('+bearing+'deg)" aria-hidden="true">▲</span>',iconSize:[28,28],iconAnchor:[14,14]});
    marker=L.marker([v.lat,v.lon],{icon});marker._cicanBearing=bearing;vehicleMarkers.set(id,marker);vehicleLayer.addLayer(marker);
   }
-  if(!marker._cicanPopup){
-   const safe=(value)=>String(value??'').replace(/[&<>"']/g,'');
-   const reported=new Date(v.timestamp*1000).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-   marker.bindPopup('<strong>BUS '+safe(v.id)+'</strong><br>Route: '+safe(v.route)+'<br>GPS reported: '+reported);
-   marker._cicanPopup=true;
-  }
+  const safe=(value)=>String(value??'').replace(/[&<>"']/g,'');
+  const reported=new Date(v.timestamp*1000).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const popup='<strong>BUS '+safe(v.id)+'</strong><br>Route: '+safe(v.route)+'<br>GPS reported: '+reported;
+  if(marker._cicanPopup)marker.setPopupContent(popup);
+  else{marker.bindPopup(popup);marker._cicanPopup=true;}
  });
  vehicleMarkers.forEach((marker,id)=>{if(!seen.has(id)){vehicleLayer.removeLayer(marker);vehicleMarkers.delete(id);}});
  const status=document.getElementById('vehicleFeedStatus'),caption=document.getElementById('vehicleMapCaption');
  if(!arrivalsData?.dublinBusRouteIds?.length){if(status)status.textContent='VERIFYING ROUTES';if(caption)caption.textContent='Waiting for the official stop index to verify Dublin Bus route IDs. Unverified vehicles are hidden.';return;}
  if(status)status.textContent=shown+' VEHICLES IN VIEW';
- if(caption)caption.textContent=vehicles.length?('Yellow dots: official stops. Triangles: verified Dublin Bus GPS positions. Showing '+shown+' vehicles in this map area; up to 120 are drawn at once to protect mobile performance. GPS snapshot: '+new Date(payload.fetchedAt).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'.'):'Yellow dots show official stops. No recent verified Dublin Bus GPS positions are currently available; no locations are guessed.';
+ if(caption)caption.textContent=vehicles.length?('Yellow dots: official stops. Triangles: verified Dublin Bus GPS positions. Showing '+shown+' nearest vehicles in this map area; up to 120 are drawn at once to protect mobile performance. GPS snapshot: '+new Date(payload.fetchedAt).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'.'):'Yellow dots show official stops. No recent verified Dublin Bus GPS positions are currently available; no locations are guessed.';
 }
 function rebuildLiveArrivalOverlay(){
  liveArrivalOverlay=new Map();const fetched=Date.parse(liveTripFeed?.fetchedAt||'');
