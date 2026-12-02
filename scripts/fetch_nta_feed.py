@@ -33,8 +33,12 @@ def csv_rows(zf, filename):
 
 def main():
     DATA.mkdir(exist_ok=True)
-    # Always refresh static GTFS weekly by using a versioned Actions cache.
-    if not STATIC_ZIP.exists() or STATIC_ZIP.stat().st_size == 0:
+    # Refresh the static timetable once per UTC day. The workflow supplies
+    # REFRESH_STATIC_GTFS on a daily cache miss; this avoids stale stop/trip IDs
+    # without downloading the archive on every five-minute realtime run.
+    refresh_static = os.environ.get("REFRESH_STATIC_GTFS", "").lower() == "true"
+    if refresh_static or not STATIC_ZIP.exists() or STATIC_ZIP.stat().st_size == 0:
+        print("Downloading the latest official static GTFS timetable...")
         STATIC_ZIP.write_bytes(download(STATIC_URL))
     with zipfile.ZipFile(STATIC_ZIP) as zf:
         stop_rows = csv_rows(zf, "stops.txt")
