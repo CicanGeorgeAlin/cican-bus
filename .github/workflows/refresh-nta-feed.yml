@@ -10,7 +10,7 @@ on:
       - 'service-worker.js'
   schedule:
     # GitHub Actions supports a minimum five-minute schedule interval.
-    # Keep one predictable UTC cadence for the public snapshot publisher.
+    # Publish fresh stop-indexed arrivals every five minutes; the map must never rely on yesterday's snapshot.
     - cron: "*/5 * * * *"
   workflow_dispatch:
 
